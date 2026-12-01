@@ -261,7 +261,7 @@
 .settings-general-import { padding-left: 18px; border-left: 1px solid var(--border); }
 .settings-export-progress { width: 100%; height: 9px; accent-color: var(--accent); }
 .settings-export-progress[hidden] { display: none; }
-.settings-export-status { min-height: 18px; }
+.settings-export-status[hidden] { display: none; }
 .settings-backup-list,
 .settings-bin-list,
 .settings-compare-records,

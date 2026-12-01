@@ -74,6 +74,10 @@ test("Settings creates, compares and verifies a pinned backup in Chromium", { sk
     const right = importAction.getBoundingClientRect();
     return Math.abs(left.top - right.top) <= 1 && left.left < right.left;
   })()`), true, "export and restore sit on the same line, one left and one right");
+  assert.equal(await evaluate(page, `(() => {
+    const general = document.querySelector("#settingsContent .settings-general-backup");
+    return general.querySelector(".settings-export-progress").hidden && general.querySelector(".settings-export-status").hidden;
+  })()`), true, "progress and status take no space until export starts");
 
   const downloadDir = path.join(server.home, "downloads");
   fs.mkdirSync(downloadDir, { recursive: true });

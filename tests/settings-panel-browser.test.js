@@ -712,6 +712,8 @@ test("General backup sits above the startup backups, exports everything and rest
   assert.ok(all.indexOf(general) < all.indexOf(create), "General backup comes before the startup backups");
   const exportButton = find(general, (node) => node.tagName === "button" && node.className.includes("primary-button"));
   assert.ok(exportButton, "the full backup is one zip download button");
+  assert.equal(find(general, (node) => node.className.includes("settings-export-progress")).hidden, true, "the progress bar takes no space before export");
+  assert.equal(find(general, (node) => node.className.includes("settings-export-status")).hidden, true, "the export status takes no space before export");
   assert.match(general.textContent, /settings\.backups\.generalWarning/);
   const columns = find(general, (node) => node.className.includes("settings-general-columns"));
   const exportSide = find(columns, (node) => node.className.includes("settings-general-export"));

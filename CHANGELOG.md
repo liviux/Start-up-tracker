@@ -2,6 +2,11 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.8] - 2026-12-01
+
+### Fixed
+- The export progress bar and status stay hidden and take no space until **Export everything** is clicked.
+
 ## [1.3.7] - 2026-12-01
 
 ### Added

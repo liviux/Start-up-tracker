@@ -1935,7 +1935,7 @@
   }
 
   function renderGeneralBackup(actions) {
-    const status = el("p", { className: "settings-hint settings-export-status", role: "status", "aria-live": "polite" });
+    const status = el("p", { className: "settings-hint settings-export-status", role: "status", "aria-live": "polite", hidden: true });
     const progress = el("progress", {
       className: "settings-export-progress",
       max: 100,
@@ -1954,6 +1954,7 @@
       exportButton.setAttribute("aria-busy", "true");
       progress.hidden = false;
       progress.removeAttribute("value");
+      status.hidden = false;
       status.textContent = t("settings.backups.exportPreparing");
       try {
         await page()?.prepareToLeave?.();
