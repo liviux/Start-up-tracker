@@ -60,6 +60,32 @@ test("adding an AI page entry is saved with the shared data", async () => {
   assert.equal(await channel.flush(), null, "nothing left to send");
 });
 
+test("an edit during a save remains dirty and the cache matches the sent version", async () => {
+  const server = fakeServer({ campaigns: [{ id: "c1", name: "Spring" }] });
+  const storage = memoryStorage();
+  let page = { campaigns: [{ id: "c1", name: "Sent version" }] };
+  let finishPatch;
+  server.answer = () => new Promise((resolve) => { finishPatch = resolve; });
+  const channel = GlobalData.create({ fetchImpl: server.fetch, urls, storage, hooks: { collect: () => page } });
+  await channel.load();
+
+  const firstSave = channel.flush();
+  page.campaigns[0].name = "Edited while saving";
+  assert.equal(server.sent.length, 1);
+  assert.deepEqual(server.sent[0].operations[0].value, { id: "c1", name: "Sent version" });
+  finishPatch({ ok: true, status: 200, headers: { get: () => "" }, json: async () => ({ ok: true, revisionMap: server.revisionMap }) });
+  assert.deepEqual(await firstSave, { saved: 1 });
+  assert.deepEqual(JSON.parse(storage.getItem("startup-tracker-global-cache")).campaigns, [{ id: "c1", name: "Sent version" }]);
+
+  server.answer = null;
+  assert.deepEqual(await channel.flush(), { saved: 1 }, "the edit made in flight is sent on the next flush");
+  assert.deepEqual(server.sent[1].operations, [{
+    type: "upsert", section: "campaigns", id: "c1",
+    value: { id: "c1", name: "Edited while saving" }, baseRevision: 4,
+  }]);
+  assert.deepEqual(JSON.parse(storage.getItem("startup-tracker-global-cache")).campaigns, [{ id: "c1", name: "Edited while saving" }]);
+});
+
 test("a conflict reloads the shared data instead of overwriting it", async () => {
   const server = fakeServer({ campaigns: [{ id: "c1", name: "Spring" }] });
   const applied = [];

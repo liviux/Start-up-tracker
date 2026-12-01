@@ -82,7 +82,7 @@ test("global search opens programs, funding and shared results in Chromium", { s
     assert.equal(await waitFor(() => evaluate(page, `!document.querySelector("#recordWindow").classList.contains("open")`)), true, "the clean record window closes");
   }
 
-  await openResult("Needle Program", "program", "search-program");
+  await openResult("Néedle__Program", "program", "search-program");
   assert.equal(await waitFor(() => evaluate(page, `document.querySelector("#recordWindow").classList.contains("open") && document.querySelector('#recordWindow [data-rw-section]').dataset.section === "po"`)), true, "a program result opens the Programs record window");
   await closeRecordWindow();
 

@@ -161,7 +161,7 @@
   function isValidTimeZone(timeZone) {
     if (!timeZone || typeof timeZone !== "string") return false;
     try {
-      new Intl.DateTimeFormat("en", { timeZone }).format(0);
+      getFormatter("en", { timeZone });
       return true;
     } catch {
       return false;

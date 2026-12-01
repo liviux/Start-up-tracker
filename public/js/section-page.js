@@ -105,19 +105,19 @@
   }
 
   const PRIORITY_RANK = new Map(PRIORITIES.map((priority, index) => [priority, index]));
+  const FIELD_SORT_COLLATOR = new Intl.Collator(undefined, { numeric: true });
 
   const isBlank = (value) => value === null || value === undefined || value === "";
 
   // A field column's values: numbers by size, text in alphabetical order.
   // Empty values are put last by sortRows, whichever way it sorts.
-  function compareValues(left, right) {
+  function compareFieldValues(left, right, direction) {
     if (isBlank(left) || isBlank(right)) return isBlank(left) - isBlank(right);
-    if (typeof left === "number" && typeof right === "number") return left - right;
-    return String(left).localeCompare(String(right), undefined, { numeric: true });
+    if (typeof left === "number" && typeof right === "number") return direction * (left - right);
+    return direction * FIELD_SORT_COLLATOR.compare(String(left), String(right));
   }
 
-  function compareBy(column, a, b, valueOf) {
-    if (column.startsWith(FIELD_COLUMN)) return compareValues(valueOf?.(a, column), valueOf?.(b, column));
+  function compareBy(column, a, b) {
     switch (column) {
       case "priority": return (PRIORITY_RANK.get(a.priority) ?? 2) - (PRIORITY_RANK.get(b.priority) ?? 2);
       case "name": return String(a.name).localeCompare(String(b.name));
@@ -138,15 +138,17 @@
   // Sorted by the chosen column, or by default open first, then the next
   // action date, then priority. `valueOf(row, column)` reads a field column.
   function sortRows(rows, sort, valueOf) {
-    const list = rows.slice();
     if (sort?.column) {
       const direction = sort.direction === "desc" ? -1 : 1;
-      const field = sort.column.startsWith(FIELD_COLUMN);
-      return list.sort((a, b) => (field ? isBlank(valueOf?.(a, sort.column)) - isBlank(valueOf?.(b, sort.column)) : 0)
-        || direction * compareBy(sort.column, a, b, valueOf)
-        || compareBy("date", a, b));
+      if (sort.column.startsWith(FIELD_COLUMN)) {
+        return rows.map((row) => ({ row, value: valueOf?.(row, sort.column) }))
+          .sort((a, b) => compareFieldValues(a.value, b.value, direction)
+            || compareBy("date", a.row, b.row))
+          .map(({ row }) => row);
+      }
+      return rows.slice().sort((a, b) => direction * compareBy(sort.column, a, b) || compareBy("date", a, b));
     }
-    return list.sort((a, b) => (Number(b.open) - Number(a.open)) || compareBy("date", a, b) || compareBy("priority", a, b) || compareBy("name", a, b));
+    return rows.slice().sort((a, b) => (Number(b.open) - Number(a.open)) || compareBy("date", a, b) || compareBy("priority", a, b) || compareBy("name", a, b));
   }
 
   // One page of rows and the line under the table. "Showing 1-0 of 0" never
@@ -390,6 +392,11 @@
       fillSelect(q("[data-sp-campaign]"), [{ value: "all", label: t("sectionPage.create.allCampaigns") }, ...campaigns.map((campaign) => ({ value: campaign.id, label: campaign.name }))], ui.campaign);
       const sizes = [...new Set([...PAGE_SIZES, ui.pageSize])].sort((a, b) => a - b);
       fillSelect(q("[data-sp-page-size]"), sizes.map((size) => ({ value: String(size), label: String(size) })), String(ui.pageSize));
+      renderStatusFilter(all);
+      renderColumnPicker();
+    }
+
+    function renderStatusFilter(all) {
       hooks.statusFilter?.render(q("[data-sp-statuses]"), {
         selection: ui.statuses ? hooks.statusSelection.restore(ui.statuses) : hooks.statusSelection.all(),
         counts: countStatuses(all),
@@ -397,10 +404,10 @@
           ui.statuses = [...next];
           ui.page = 1;
           save();
-          renderTable(lastRows);
+          renderStatusFilter(lastRows);
+          renderTableRows(lastRows);
         },
       });
-      renderColumnPicker();
     }
 
     // ---- columns --------------------------------------------------------------
@@ -472,9 +479,7 @@
       }, (row) => !hooks.matchesTabs || hooks.matchesTabs(row.record));
     }
 
-    function renderTable(all) {
-      renderControls(all);
-      renderHead();
+    function renderTableRows(all) {
       const body = q("[data-sp-rows]");
       if (!body) return;
       const info = pageOf(sortRows(filtered(all), ui.sort, sortValue), ui.page, ui.pageSize);
@@ -490,6 +495,12 @@
       if (empty) empty.hidden = info.total > 0;
       const pages = q("[data-sp-pages]");
       if (pages) pages.innerHTML = paginationHtml(info);
+    }
+
+    function renderTable(all) {
+      renderControls(all);
+      renderHead();
+      renderTableRows(all);
     }
 
     function render() {
@@ -579,7 +590,7 @@
     function changed() {
       ui.page = 1;
       save();
-      renderTable(lastRows);
+      renderTableRows(lastRows);
     }
 
     page.addEventListener("click", (event) => {
@@ -601,13 +612,14 @@
         else if (ui.sort.direction === "asc") ui.sort = { column, direction: "desc" };
         else ui.sort = { column: "", direction: "asc" };
         save();
-        renderTable(lastRows);
+        renderHead();
+        renderTableRows(lastRows);
         return;
       }
       if (target.dataset.spPage) {
         ui.page = Number(target.dataset.spPage);
         save();
-        renderTable(lastRows);
+        renderTableRows(lastRows);
         q("[data-sp-panel='table']")?.scrollIntoView?.({ block: "start", behavior: "smooth" });
         return;
       }
@@ -647,7 +659,9 @@
       if (target.matches("[data-sp-columns-reset]")) {
         ui.columns = null;
         save();
-        renderTable(lastRows);
+        renderColumnPicker();
+        renderHead();
+        renderTableRows(lastRows);
         return;
       }
       if (target.matches("[data-sp-add-open]")) {
@@ -702,7 +716,9 @@
       if (target.matches("[data-sp-column]")) {
         ui.columns = [...page.querySelectorAll("[data-sp-column]:checked")].map((box) => box.dataset.spColumn);
         save();
-        renderTable(lastRows);
+        renderColumnPicker();
+        renderHead();
+        renderTableRows(lastRows);
         return;
       }
       if (target.matches("[data-sp-view]")) ui.view = target.value;

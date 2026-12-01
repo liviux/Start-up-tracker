@@ -29,6 +29,24 @@ test("search finds a shared campaign once, without a startup", () => {
   assert.deepEqual(results.filter((result) => result.kind !== "campaign").map((result) => [result.startup.name, result.id]).sort(), [["One", "t1"], ["Two", "f1"]]);
 });
 
+test("a capped search stops reading sections once it finds an extra match", () => {
+  const { store } = setup();
+  try {
+    const full = searchAll(store, "spring", { limit: 3 });
+    assert.equal(full.truncated, false);
+    const readSection = store.readSection.bind(store);
+    store.readSection = (id, section) => {
+      assert.notEqual(section, "campaigns", "the second startup already supplied the extra match");
+      return readSection(id, section);
+    };
+    assert.deepEqual(searchAll(store, "spring", { limit: 1 }), {
+      results: full.results.slice(0, 1), truncated: true,
+    });
+  } finally {
+    store.close();
+  }
+});
+
 test("the combined calendar shows shared campaign dates once", () => {
   const { store } = setup();
   const { events, records } = calendarAll(store, { from: "2026-10-01", to: "2026-11-30" });

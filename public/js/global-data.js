@@ -71,8 +71,7 @@
   }
 
   // The operations that turn `previous` into `sections`.
-  function diff(previous, sections, revisionMap) {
-    const current = snapshot(sections);
+  function diff(previous, sections, revisionMap, current = snapshot(sections)) {
     const operations = [];
     for (const spec of SECTIONS) {
       const before = previous?.[spec.section];
@@ -129,9 +128,9 @@
       }
     }
 
-    function writeCache(sections) {
+    function writeCache(sections, serialized) {
       try {
-        storage?.setItem(cacheKey, JSON.stringify(sections));
+        storage?.setItem(cacheKey, serialized ?? JSON.stringify(sections));
       } catch {
         // The cache only helps an offline start.
       }
@@ -204,11 +203,14 @@
       }
       if (!acknowledged) return null;
       const sections = pick(hooks.collect ? hooks.collect() : {});
-      const operations = diff(acknowledged, sections, revisionMap);
+      const current = snapshot(sections);
+      const operations = diff(acknowledged, sections, revisionMap, current);
       if (!operations.length) return null;
       hooks.status?.("saving");
       inFlight = (async () => {
         try {
+          // The page can edit these records again while the save is in flight.
+          const serialized = storage ? JSON.stringify(sections) : undefined;
           const response = await doFetch(urls.globalOperations, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
@@ -222,10 +224,10 @@
             return { conflict: true };
           }
           if (!response.ok || body.ok === false) throw new Error(body.message || body.error || `HTTP ${response.status}`);
-          acknowledged = snapshot(sections);
+          acknowledged = current;
           revisionMap = body.revisionMap || revisionMap;
           etag = "";
-          writeCache(sections);
+          writeCache(sections, serialized);
           hooks.status?.("saved");
           return { saved: operations.length };
         } catch (error) {

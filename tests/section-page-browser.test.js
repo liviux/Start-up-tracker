@@ -291,6 +291,17 @@ function rowIds(html) {
   return [...html.matchAll(/data-sp-row="([^"]+)"/g)].map((match) => match[1]);
 }
 
+function countInnerHTMLWrites(element) {
+  let html = element.innerHTML;
+  let writes = 0;
+  Object.defineProperty(element, "innerHTML", {
+    configurable: true,
+    get: () => html,
+    set: (value) => { writes++; html = value; },
+  });
+  return () => writes;
+}
+
 test("search, sorting, paging and picked columns update the table and saved view", () => {
   const records = Array.from({ length: 12 }, (_, index) => ({ id: `r${index}`, name: `Target ${String(index).padStart(2, "0")}`, owner: `Owner ${index}`, status: index % 2 ? "done" : "planned" }));
   const browser = browserPage({ section: "po", records });
@@ -302,6 +313,7 @@ test("search, sorting, paging and picked columns update the table and saved view
   assert.match(browser.elements.pages.innerHTML, /Showing 1-10 of 12/);
   browser.statusMap.get(browser.elements.tableStatuses).onChange(["done"]);
   assert.equal(rowIds(browser.elements.rowsBody.innerHTML).length, 6);
+  assert.equal(JSON.stringify(browser.statusMap.get(browser.elements.tableStatuses).selection), '["done"]', "a status choice refreshes its own menu");
   browser.statusMap.get(browser.elements.tableStatuses).onChange(["done", "planned"]);
   view.setDefaultPageSize(0);
   assert.equal(view.ui.pageSize, 10, "invalid defaults are ignored");
@@ -312,9 +324,16 @@ test("search, sorting, paging and picked columns update the table and saved view
   view.render();
 
   browser.elements.search.value = "Target 11";
+  let statusFilterRenders = 0;
+  const renderStatusFilter = browser.hooks.statusFilter.render;
+  browser.hooks.statusFilter.render = (...args) => { statusFilterRenders++; renderStatusFilter(...args); };
+  const watched = [browser.elements.viewSelect, browser.elements.prioritySelect, browser.elements.campaignSelect, browser.elements.pageSizeSelect, browser.elements.head, browser.elements.rowsBody, browser.elements.pages];
+  const writeCounts = watched.map(countInnerHTMLWrites);
   browser.page.fire("input", browser.elements.search);
   assert.deepEqual(rowIds(browser.elements.rowsBody.innerHTML), ["r11"]);
   assert.equal(browser.savedUi.search, "Target 11");
+  assert.equal(writeCounts.reduce((sum, count) => sum + count(), 0), 2, "search replaces only the table rows and pager");
+  assert.equal(statusFilterRenders, 0, "search leaves the status filter and its open state alone");
   browser.elements.search.value = "";
   browser.page.fire("input", browser.elements.search);
 

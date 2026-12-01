@@ -125,3 +125,33 @@ test("the Columns menu adds any field as a column, and field columns sort by val
   assert.deepEqual(SectionPage.sortRows(rows, { column: "field:reach", direction: "asc" }, valueOf).map((entry) => entry.id), ["a", "c", "b"], "numbers by size, empty last");
   assert.deepEqual(SectionPage.sortRows(rows, { column: "field:reach", direction: "desc" }, valueOf).map((entry) => entry.id), ["c", "a", "b"]);
 });
+
+test("field sorts read each key once, keep blanks last and retain natural order and date ties", () => {
+  const rows = [
+    row("ten", { nextActionDate: "2026-10-01" }),
+    row("two-late", { nextActionDate: "2026-11-01" }),
+    row("two-same-first", { nextActionDate: "2026-09-01" }),
+    row("two-early", { nextActionDate: "2026-08-01" }),
+    row("two-same-second", { nextActionDate: "2026-09-01" }),
+    row("blank-late", { nextActionDate: "2026-12-01" }),
+    row("blank-early", { nextActionDate: "2026-07-01" }),
+  ];
+  const values = {
+    ten: "item 10",
+    "two-late": "item 2",
+    "two-same-first": "item 2",
+    "two-early": "item 2",
+    "two-same-second": "item 2",
+    "blank-late": "",
+    "blank-early": "",
+  };
+  let reads = 0;
+  const valueOf = (entry) => { reads++; return values[entry.id]; };
+  const sort = (direction) => SectionPage.sortRows(rows, { column: "field:label", direction }, valueOf).map((entry) => entry.id);
+
+  assert.deepEqual(sort("asc"), ["two-early", "two-same-first", "two-same-second", "two-late", "ten", "blank-early", "blank-late"]);
+  assert.equal(reads, rows.length, "ascending sort reads each key once");
+  reads = 0;
+  assert.deepEqual(sort("desc"), ["ten", "two-early", "two-same-first", "two-same-second", "two-late", "blank-early", "blank-late"]);
+  assert.equal(reads, rows.length, "descending sort reads each key once");
+});

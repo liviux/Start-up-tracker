@@ -1428,16 +1428,8 @@
     await I18n.ready;
     initModalScrollLockObserver();
     initTabRowFitter();
-    // The shared status list feeds every dropdown, badge and filter. It falls
-    // back to the shipped list when the server cannot answer.
-    await Statuses.load();
-    // The shared category library, before any record is read.
-    await Taxonomy.load();
-    // The field registry and the custom fields the target window draws.
-    await Fields.load();
-    // The shared option lists, and the shared data: campaigns, tags, the AI
-    // page and shared research links.
-    await loadOptionLists();
+    // These registries load independently. Shared records use them during normalization.
+    await Promise.all([Statuses.load(), Taxonomy.load(), Fields.load(), loadOptionLists()]);
     await loadGlobalData();
     configureRecordWindow();
     initSectionPages();
@@ -2813,27 +2805,28 @@
       .toLowerCase();
   }
 
+  const GLOBAL_SEARCH_FIELD_LABELS = {
+    nextAction: "ui.common.nextAction",
+    nextActionDate: "ui.common.nextActionDate",
+    nextActionTime: "app.formatGlobalSearchFieldLabel.nextActionTime",
+    contactName: "app.formatGlobalSearchFieldLabel.contact",
+    contactRole: "app.formatGlobalSearchFieldLabel.contactRole",
+    contactEmail: "app.formatGlobalSearchFieldLabel.contactEmail",
+    targetAmount: "app.formatGlobalSearchFieldLabel.targetAmount",
+    expectedCloseDate: "app.formatGlobalSearchFieldLabel.expectedClose",
+    successMetric: "app.formatGlobalSearchFieldLabel.successMetric",
+    startDate: "app.formatGlobalSearchFieldLabel.startDate",
+    endDate: "app.formatGlobalSearchFieldLabel.endDate",
+    customVarExamples: "app.formatGlobalSearchFieldLabel.examples",
+    externalPath: "app.formatGlobalSearchFieldLabel.pathUrl",
+    originalName: "app.formatGlobalSearchFieldLabel.originalFilename",
+    storedName: "app.formatGlobalSearchFieldLabel.storedFilename",
+    repeatInterval: "app.formatGlobalSearchFieldLabel.repeatInterval",
+    repeatUnit: "app.formatGlobalSearchFieldLabel.repeatUnit",
+  };
+
   function formatGlobalSearchFieldLabel(key) {
-    const labels = {
-      nextAction: t("ui.common.nextAction"),
-      nextActionDate: t("ui.common.nextActionDate"),
-      nextActionTime: t("app.formatGlobalSearchFieldLabel.nextActionTime"),
-      contactName: t("app.formatGlobalSearchFieldLabel.contact"),
-      contactRole: t("app.formatGlobalSearchFieldLabel.contactRole"),
-      contactEmail: t("app.formatGlobalSearchFieldLabel.contactEmail"),
-      targetAmount: t("app.formatGlobalSearchFieldLabel.targetAmount"),
-      expectedCloseDate: t("app.formatGlobalSearchFieldLabel.expectedClose"),
-      successMetric: t("app.formatGlobalSearchFieldLabel.successMetric"),
-      startDate: t("app.formatGlobalSearchFieldLabel.startDate"),
-      endDate: t("app.formatGlobalSearchFieldLabel.endDate"),
-      customVarExamples: t("app.formatGlobalSearchFieldLabel.examples"),
-      externalPath: t("app.formatGlobalSearchFieldLabel.pathUrl"),
-      originalName: t("app.formatGlobalSearchFieldLabel.originalFilename"),
-      storedName: t("app.formatGlobalSearchFieldLabel.storedFilename"),
-      repeatInterval: t("app.formatGlobalSearchFieldLabel.repeatInterval"),
-      repeatUnit: t("app.formatGlobalSearchFieldLabel.repeatUnit"),
-    };
-    if (labels[key]) return labels[key];
+    if (Object.hasOwn(GLOBAL_SEARCH_FIELD_LABELS, key)) return t(GLOBAL_SEARCH_FIELD_LABELS[key]);
     return String(key || t("app.formatGlobalSearchFieldLabel.details"))
       .replace(/([a-z])([A-Z])/g, "$1 $2")
       .replace(/[_-]+/g, " ")
@@ -2896,38 +2889,29 @@
     return fields;
   }
 
-  function findGlobalSearchMatch(fields, queryTerms) {
-    const candidates = fields
-      .map((field) => {
-        const normalizedValue = normalizeGlobalSearchText(field.value);
-        if (!normalizedValue) return null;
-        const cleanValue = normalizedValue.replace(/[-_:]+/g, " ");
-        const normalizedQuery = queryTerms.join(" ");
-        const cleanQuery = queryTerms.map((t) => t.replace(/[-_:]+/g, " ").trim()).filter(Boolean).join(" ");
-        const cleanTerms = cleanQuery.split(/\s+/).filter(Boolean);
+  function findGlobalSearchMatch(fields, { queryTerms, normalizedQuery, cleanQuery, cleanTerms }) {
+    let best = null;
+    for (const field of fields) {
+      const normalizedValue = normalizeGlobalSearchText(field.value);
+      if (!normalizedValue) continue;
+      const cleanValue = normalizedValue.replace(/[-_:]+/g, " ");
+      const matchesStandard = queryTerms.every((term) => normalizedValue.includes(term));
+      const matchesClean = cleanTerms.length > 0 && cleanTerms.every((term) => cleanValue.includes(term));
+      if (!matchesStandard && !matchesClean) continue;
 
-        const matchesStandard = queryTerms.every((term) => normalizedValue.includes(term));
-        const matchesClean = cleanTerms.length > 0 && cleanTerms.every((term) => cleanValue.includes(term));
-        if (!matchesStandard && !matchesClean) return null;
-
-        const isExact = normalizedValue === normalizedQuery || cleanValue === cleanQuery;
-        const startsWith = normalizedValue.startsWith(normalizedQuery) || cleanValue.startsWith(cleanQuery);
-        const index = Math.min(
-          normalizedValue.indexOf(queryTerms[0]) >= 0 ? normalizedValue.indexOf(queryTerms[0]) : Infinity,
-          cleanValue.indexOf(cleanTerms[0] || "") >= 0 ? cleanValue.indexOf(cleanTerms[0] || "") : Infinity
-        );
-        const safeIndex = Number.isFinite(index) ? index : 0;
-        const kindWeight = field.kind === "title" ? 0 : field.kind === "id" ? 5 : field.kind === "note" ? 20 : 40;
-        const qualityWeight = isExact ? 0 : startsWith ? 4 : 10;
-        return {
-          field,
-          score: kindWeight + qualityWeight + Math.max(0, safeIndex) / 10000,
-        };
-      })
-      .filter(Boolean)
-      .sort((a, b) => a.score - b.score);
-
-    return candidates[0] || null;
+      const isExact = normalizedValue === normalizedQuery || cleanValue === cleanQuery;
+      const startsWith = normalizedValue.startsWith(normalizedQuery) || cleanValue.startsWith(cleanQuery);
+      const index = Math.min(
+        normalizedValue.indexOf(queryTerms[0]) >= 0 ? normalizedValue.indexOf(queryTerms[0]) : Infinity,
+        cleanValue.indexOf(cleanTerms[0] || "") >= 0 ? cleanValue.indexOf(cleanTerms[0] || "") : Infinity
+      );
+      const safeIndex = Number.isFinite(index) ? index : 0;
+      const kindWeight = field.kind === "title" ? 0 : field.kind === "id" ? 5 : field.kind === "note" ? 20 : 40;
+      const qualityWeight = isExact ? 0 : startsWith ? 4 : 10;
+      const score = kindWeight + qualityWeight + safeIndex / 10000;
+      if (!best || score < best.score) best = { field, score };
+    }
+    return best;
   }
 
   function getGlobalSearchSnippet(value, queryTerms) {
@@ -2963,7 +2947,8 @@
     return String(status || "").toLowerCase().replace(/[\s_/]+/g, "-");
   }
 
-  function makeGlobalSearchResult(config, queryTerms) {
+  function makeGlobalSearchResult(config, search) {
+    const { queryTerms } = search;
     const fields = buildGlobalSearchFields(config.record, {
       titleKeys: config.titleKeys,
       noteKeys: config.noteKeys,
@@ -2992,7 +2977,7 @@
       appendGlobalSearchFields(fields, field.label, field.value, field.kind || "detail");
     });
 
-    const match = findGlobalSearchMatch(fields, queryTerms);
+    const match = findGlobalSearchMatch(fields, search);
     if (!match) return null;
 
     return {
@@ -3026,9 +3011,16 @@
     }
 
     const queryTerms = normalizedQuery.split(/\s+/).filter(Boolean);
+    const cleanQuery = queryTerms.map((term) => term.replace(/[-_:]+/g, " ").trim()).filter(Boolean).join(" ");
+    const search = { queryTerms, normalizedQuery: queryTerms.join(" "), cleanQuery, cleanTerms: cleanQuery.split(/\s+/).filter(Boolean) };
+    const locale = getLocale();
+    const timeZone = getTimeZone();
+    const dateFormat = getDateFormat();
+    const timestamp = (value) => formatShortTimestamp(value, locale, timeZone, dateFormat);
+    const updatedLabel = (value) => value ? t("app.buildGlobalSearchResults.updated", { updatedAt: timestamp(value) }) : "";
     const results = [];
     const add = (config) => {
-      const result = makeGlobalSearchResult(config, queryTerms);
+      const result = makeGlobalSearchResult(config, search);
       if (result) results.push(result);
     };
     const isActive = (record) => record && !record.deletedAt;
@@ -3061,7 +3053,7 @@
           status: section === "mk" ? (record.status ? getStatusLabel(record.status) : "") : record.status || "",
           rawStatus: record.status || "",
           date: targetDate(record, section),
-          updatedAt: record.updatedAt ? t("app.buildGlobalSearchResults.updated", { updatedAt: formatShortTimestamp(record.updatedAt) }) : "",
+          updatedAt: updatedLabel(record.updatedAt),
           titleKeys: ["name"],
           noteKeys: ["notes", "nextAction"],
           extraFields: [{ label: t("app.buildGlobalSearchResults.category"), value: Taxonomy.leaves(record.taxonomy || []).map((id) => Taxonomy.pathLabel(id)) }],
@@ -3081,7 +3073,7 @@
         status: round.stage || "",
         rawStatus: round.stage || "",
         date: round.expectedCloseDate ? t("app.buildGlobalSearchResults.close", { expectedCloseDate: formatDate(round.expectedCloseDate) }) : "",
-        updatedAt: round.updatedAt ? t("app.buildGlobalSearchResults.updated", { updatedAt: formatShortTimestamp(round.updatedAt) }) : "",
+        updatedAt: updatedLabel(round.updatedAt),
         titleKeys: ["name", "stage"],
         noteKeys: ["notes"],
       });
@@ -3104,7 +3096,7 @@
         status: campaign.status ? Statuses.campaignStatusLabel(campaign.status) : "",
         rawStatus: campaign.status || "",
         date: campaignDate,
-        updatedAt: campaign.updatedAt ? t("app.buildGlobalSearchResults.updated", { updatedAt: formatShortTimestamp(campaign.updatedAt) }) : "",
+        updatedAt: updatedLabel(campaign.updatedAt),
         titleKeys: ["name"],
         noteKeys: ["description", "hypothesis", "goal", "successMetric"],
       });
@@ -3121,8 +3113,8 @@
         record: link,
         status: link.active !== false ? t("app.buildGlobalSearchResults.active") : t("app.buildGlobalSearchResults.inactive"),
         rawStatus: link.active !== false ? "active" : "inactive",
-        date: link.lastOpenedAt ? t("app.buildGlobalSearchResults.opened", { lastOpenedAt: formatShortTimestamp(link.lastOpenedAt) }) : "",
-        updatedAt: link.updatedAt ? t("app.buildGlobalSearchResults.updated", { updatedAt: formatShortTimestamp(link.updatedAt) }) : "",
+        date: link.lastOpenedAt ? t("app.buildGlobalSearchResults.opened", { lastOpenedAt: timestamp(link.lastOpenedAt) }) : "",
+        updatedAt: updatedLabel(link.updatedAt),
         titleKeys: ["title"],
         noteKeys: ["description"],
       });
@@ -3140,7 +3132,7 @@
         status: "",
         rawStatus: "",
         date: "",
-        updatedAt: account.updatedAt ? t("app.buildGlobalSearchResults.updated", { updatedAt: formatShortTimestamp(account.updatedAt) }) : "",
+        updatedAt: updatedLabel(account.updatedAt),
         titleKeys: ["name", "models"],
         noteKeys: ["details"],
       });
@@ -3176,7 +3168,7 @@
         status: "",
         rawStatus: "",
         date: "",
-        updatedAt: prompt.updatedAt ? t("app.buildGlobalSearchResults.updated", { updatedAt: formatShortTimestamp(prompt.updatedAt) }) : "",
+        updatedAt: updatedLabel(prompt.updatedAt),
         titleKeys: ["name"],
         noteKeys: ["body"],
       });
@@ -3199,7 +3191,7 @@
         status: item.status ? (item.status.charAt(0).toUpperCase() + item.status.slice(1)) : "",
         rawStatus: item.status || "",
         date: feedbackDate,
-        updatedAt: item.updatedAt ? t("app.buildGlobalSearchResults.updated", { updatedAt: formatShortTimestamp(item.updatedAt) }) : "",
+        updatedAt: updatedLabel(item.updatedAt),
         titleKeys: ["title"],
         noteKeys: ["description", "outcome", "action", "hostedPain", "mustKeep", "evidenceFor", "evidenceAgainst"],
       });
@@ -3217,7 +3209,7 @@
         status: "",
         rawStatus: "",
         date: media.createdAt ? t("app.buildGlobalSearchResults.added", { createdAt: formatDate(media.createdAt) }) : "",
-        updatedAt: media.updatedAt ? t("app.buildGlobalSearchResults.updated", { updatedAt: formatShortTimestamp(media.updatedAt) }) : "",
+        updatedAt: updatedLabel(media.updatedAt),
         titleKeys: ["title", "originalName"],
         noteKeys: ["notes"],
       });
@@ -3270,7 +3262,7 @@
       badge: "COMP",
       status: entry.status ? getStatusLabel(entry.status) : "",
       rawStatus: entry.status || "",
-      updatedAt: entry.record?.updatedAt ? t("app.buildGlobalSearchResults.updated", { updatedAt: formatShortTimestamp(entry.record.updatedAt) }) : "",
+      updatedAt: updatedLabel(entry.record?.updatedAt),
       titleKeys: ["title"],
       noteKeys: ["description", "authority", "notes"],
       companyKind,
@@ -14055,13 +14047,13 @@
     return formatted;
   }
 
-  function formatShortTimestamp(value) {
+  function formatShortTimestamp(value, locale = getLocale(), timeZone = getTimeZone(), dateFormat = getDateFormat()) {
     if (!value) return "";
-    const cacheKey = `${getLocale()}|${getTimeZone()}|${getDateFormat()}|${value}`;
+    const cacheKey = `${locale}|${timeZone}|${dateFormat}|${value}`;
     if (formattedShortTimestampCache.has(cacheKey)) return formattedShortTimestampCache.get(cacheKey);
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return "";
-    const formatted = Dates.formatInstantAs(date, getLocale(), getTimeZone(), getDateFormat());
+    const formatted = Dates.formatInstantAs(date, locale, timeZone, dateFormat);
     if (formattedShortTimestampCache.size >= 2048) formattedShortTimestampCache.clear();
     formattedShortTimestampCache.set(cacheKey, formatted);
     return formatted;
