@@ -2108,13 +2108,12 @@
     const className = embedded
       ? "settings-general-import"
       : `settings-block settings-import-block ${general ? "settings-general-import" : "settings-startup-import"}`;
-    return el("div", { className }, [
-      el(embedded ? "h5" : "h4", { text: t(general ? "settings.backups.generalImportTitle" : "settings.import.title") }),
-      el("p", { className: "settings-hint", text: t(general ? "settings.backups.generalImportHint" : "settings.import.hint") }),
-      el("label", { className: "secondary-button settings-file-button" }, [icon("upload"), el("span", { text: t("settings.import.choose") }), fileInput]),
-      status,
-      preview,
-    ]);
+    const title = el(embedded ? "h5" : "h4", { text: t(general ? "settings.backups.generalImportTitle" : "settings.import.title") });
+    const hint = el("p", { className: "settings-hint", text: t(general ? "settings.backups.generalImportHint" : "settings.import.hint") });
+    const chooser = el("label", { className: "secondary-button settings-file-button" }, [icon("upload"), el("span", { text: t("settings.import.choose") }), fileInput]);
+    return el("div", { className }, embedded
+      ? [title, chooser, hint, status, preview]
+      : [title, hint, chooser, status, preview]);
   }
 
   function renderImportPreview(result, actions, status) {

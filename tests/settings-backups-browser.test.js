@@ -66,6 +66,14 @@ test("Settings creates, compares and verifies a pinned backup in Chromium", { sk
     return blocks.indexOf(general) < blocks.indexOf(create);
   })()`), true, "General backup comes above the startup backups");
   assert.equal(await evaluate(page, `document.querySelector("#settingsContent .settings-general-import input[type=file]")?.accept.includes(".sqlite")`), true, "the general import accepts a database file too");
+  assert.equal(await evaluate(page, `(() => {
+    const general = document.querySelector("#settingsContent .settings-general-backup");
+    const exportAction = general.querySelector(".settings-general-export .primary-button");
+    const importAction = general.querySelector(".settings-general-import .settings-file-button");
+    const left = exportAction.getBoundingClientRect();
+    const right = importAction.getBoundingClientRect();
+    return Math.abs(left.top - right.top) <= 1 && left.left < right.left;
+  })()`), true, "export and restore sit on the same line, one left and one right");
 
   await evaluate(page, `(() => {
     const form = document.querySelector("#settingsContent .settings-backup-create");
