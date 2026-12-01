@@ -54,7 +54,7 @@ While a restore runs the tracker accepts no other change. Afterwards, other open
 ## Export
 
 - **Export everything (.zip)** at the top of the page: the whole database and all media, for another computer or a full copy.
-- **This startup** or **All startups** as a `.zip` (one JSON file per section, the media files and a manifest) or as JSON only (no media).
+- **This startup** as a `.zip` (one JSON file per section, the media files and a manifest) or as JSON only (no media).
 
 Startup exports never include the `secrets/` folder. Sensitive company values (bank accounts, ID numbers) are left out of zip and JSON startup exports unless you tick "Include sensitive company values". The general backup always holds them, so keep it as private as the data folder.
 

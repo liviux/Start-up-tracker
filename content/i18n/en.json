@@ -1909,9 +1909,6 @@
       "exportHint": "A zip holds JSON per section, the media files and a manifest. JSON leaves the media out.",
       "exportStartupZip": "{name} (zip)",
       "exportStartupJson": "{name} (JSON)",
-      "exportAllZip": "All startups (zip)",
-      "exportAllJson": "All startups (JSON)",
-      "exportDatabase": "Whole database (.sqlite)",
       "includeSensitive": "Include sensitive company values (bank accounts, ID numbers) in these exports.",
       "automatic": "Take automatic backups (when the tracker starts, and at the interval below while you make changes)"
     },

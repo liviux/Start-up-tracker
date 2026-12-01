@@ -102,7 +102,8 @@ test("Settings creates, compares and verifies a pinned backup in Chromium", { sk
       .filter((link) => ["zip", "json"].includes(new URL(link.href).searchParams.get("format")))
       .map((link) => link.href);
   })()`);
-  assert.equal(exportLinks.length, 4, "the export controls offer startup and all-startup zip and JSON files");
+  assert.equal(exportLinks.length, 2, "the export controls offer this startup as zip and JSON");
+  assert.ok(exportLinks.every((href) => new URL(href).pathname === `/api/s/${startup.id}/export`), "the remaining exports belong to this startup");
   assert.ok(exportLinks.every((href) => new URL(href).searchParams.get("includeSensitive") !== "1"), "sensitive values are excluded by default");
   await evaluate(page, `(() => {
     const group = [...document.querySelectorAll("#settingsContent .settings-block")].find((node) => node.querySelector("h4")?.textContent === "Export");

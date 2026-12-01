@@ -254,6 +254,11 @@
 .settings-add-startup .primary-button { justify-self: start; }
 
 /* Backups */
+.settings-general-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 18px; }
+.settings-general-export,
+.settings-general-import { display: grid; gap: 10px; min-width: 0; }
+.settings-general-columns h5 { margin: 0; font-size: 14px; font-weight: 700; }
+.settings-general-import { padding-left: 18px; border-left: 1px solid var(--border); }
 .settings-backup-list,
 .settings-bin-list,
 .settings-compare-records,
@@ -328,6 +333,8 @@
   .settings-link-row { grid-template-columns: 24px minmax(0, 1fr) 36px; }
   .settings-link-row input { grid-column: 2 / 3; }
   .settings-facts { grid-template-columns: minmax(0, 1fr); }
+  .settings-general-columns { grid-template-columns: minmax(0, 1fr); }
+  .settings-general-import { padding-left: 0; border-left: 0; padding-top: 14px; border-top: 1px solid var(--border); }
   .settings-bin-item { grid-template-columns: minmax(0, 1fr); }
   .settings-status-row,
   .settings-status-fields { grid-template-columns: minmax(0, 1fr); }

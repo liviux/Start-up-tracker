@@ -1922,7 +1922,7 @@
     return item;
   }
 
-  function renderGeneralBackup() {
+  function renderGeneralBackup(actions) {
     const exportLink = el("a", { className: "primary-button", href: Api.urls.appBackup, download: "" }, [
       icon("download"),
       el("span", { text: t("settings.backups.generalExport") }),
@@ -1930,8 +1930,14 @@
     return el("div", { className: "settings-block settings-general-backup" }, [
       el("h4", { text: t("settings.backups.generalTitle") }),
       el("p", { className: "settings-hint", text: t("settings.backups.generalHint") }),
-      el("div", { className: "settings-row-actions" }, [exportLink]),
-      el("p", { className: "settings-hint", text: t("settings.backups.generalWarning") }),
+      el("div", { className: "settings-general-columns" }, [
+        el("section", { className: "settings-general-export" }, [
+          el("h5", { text: t("settings.backups.exportTitle") }),
+          el("div", { className: "settings-row-actions" }, [exportLink]),
+          el("p", { className: "settings-hint", text: t("settings.backups.generalWarning") }),
+        ]),
+        renderImport(actions, { scope: "general", embedded: true }),
+      ]),
     ]);
   }
 
@@ -2032,8 +2038,6 @@
     const exportLinks = [
       [(options) => Api.urls.exportStartup(Api.startupId, "zip", options), t("settings.backups.exportStartupZip", { name: currentStartupName() })],
       [(options) => Api.urls.exportStartup(Api.startupId, "json", options), t("settings.backups.exportStartupJson", { name: currentStartupName() })],
-      [(options) => Api.urls.exportAll("zip", undefined, options), t("settings.backups.exportAllZip")],
-      [(options) => Api.urls.exportAll("json", undefined, options), t("settings.backups.exportAllJson")],
     ].map(([href, text]) => ({ href, link: exportLink(href({}), text) }));
     sensitiveBox.addEventListener("change", () => {
       for (const entry of exportLinks) entry.link.href = entry.href({ includeSensitive: sensitiveBox.checked });
@@ -2048,8 +2052,7 @@
     ]);
 
     container.append(
-      renderGeneralBackup(),
-      renderImport(actions, { scope: "general" }),
+      renderGeneralBackup(actions),
       el("h4", { className: "settings-group-title", text: t("settings.backups.startupTitle") }),
       el("div", { className: "settings-block" }, [el("h4", { text: t("settings.backups.nowTitle") }), createForm, createHint]),
       status,
@@ -2070,7 +2073,7 @@
     if (!stillCurrent()) return;
   }
 
-  function renderImport(actions, { scope = "startup" } = {}) {
+  function renderImport(actions, { scope = "startup", embedded = false } = {}) {
     const general = scope === "general";
     const status = statusLine();
     status.classList.add("settings-import-status");
@@ -2102,8 +2105,11 @@
         fileInput.value = "";
       }
     });
-    return el("div", { className: `settings-block settings-import-block ${general ? "settings-general-import" : "settings-startup-import"}` }, [
-      el("h4", { text: t(general ? "settings.backups.generalImportTitle" : "settings.import.title") }),
+    const className = embedded
+      ? "settings-general-import"
+      : `settings-block settings-import-block ${general ? "settings-general-import" : "settings-startup-import"}`;
+    return el("div", { className }, [
+      el(embedded ? "h5" : "h4", { text: t(general ? "settings.backups.generalImportTitle" : "settings.import.title") }),
       el("p", { className: "settings-hint", text: t(general ? "settings.backups.generalImportHint" : "settings.import.hint") }),
       el("label", { className: "secondary-button settings-file-button" }, [icon("upload"), el("span", { text: t("settings.import.choose") }), fileInput]),
       status,

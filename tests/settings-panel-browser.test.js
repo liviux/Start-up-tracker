@@ -713,6 +713,10 @@ test("General backup sits above the startup backups, exports everything and rest
   const exportLink = find(general, (node) => node.tagName === "a" && node.href === "/api/export?format=app");
   assert.ok(exportLink, "the full backup is one zip download");
   assert.match(general.textContent, /settings\.backups\.generalWarning/);
+  const columns = find(general, (node) => node.className.includes("settings-general-columns"));
+  const exportSide = find(columns, (node) => node.className.includes("settings-general-export"));
+  assert.ok(exportSide, "export sits on the left");
+  assert.ok(columns.children.indexOf(exportSide) < columns.children.indexOf(find(columns, (node) => node.className.includes("settings-general-import"))), "restore sits on the right");
 
   const generalImport = all.find((node) => node.className.includes("settings-general-import"));
   const input = find(generalImport, (node) => node.tagName === "input" && node.type === "file");
