@@ -45,6 +45,21 @@
 .setup-body h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.4px; }
 .setup-intro { margin: 0; color: var(--text-soft); line-height: 1.5; }
 .setup-points { display: grid; gap: 8px; margin: 0; padding-left: 20px; line-height: 1.5; }
+.setup-import { display: grid; gap: 8px; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--border); }
+.setup-import-title { margin: 0; font-size: 16px; font-weight: 700; }
+.setup-file-button { position: relative; justify-self: start; cursor: pointer; }
+.setup-file-button:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.setup-file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); opacity: 0; }
+.setup-import-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius, 12px);
+  background: var(--surface);
+}
+.setup-import-card p { margin: 0; }
+.setup-import-card .danger-button { justify-self: start; }
 
 .setup-field { display: grid; gap: 6px; color: var(--text-soft); font-size: 13px; font-weight: 600; }
 .setup-field[hidden] { display: none; }

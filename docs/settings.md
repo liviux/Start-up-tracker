@@ -60,7 +60,7 @@ The agents you can run prompts with, their permission policy, models and environ
 
 ## Backups
 
-Automatic backups can be turned off here, the hours between them changed (six by default), and the number of automatic and safety backups to keep changed. See [backups.md](backups.md).
+The top of the page is the **General backup**: one `.zip` with the whole database and every media file, and an import for that file or a `.sqlite` database. Below it are the pinned backups, restore controls and retention rules for the tracker, with counts for the startup you have open. Automatic backups can be turned off, and their interval and keep counts changed. See [backups.md](backups.md).
 
 ## Recycle bin
 

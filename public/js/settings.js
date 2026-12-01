@@ -106,9 +106,15 @@
 
   // What an import can do with the file the server previewed.
   function importChoices(kind, preview) {
-    if (kind === "database") return ["database"];
+    if (kind === "database" || kind === "appBackup") return ["database"];
     const count = Array.isArray(preview?.startups) ? preview.startups.length : 0;
     return count === 1 ? ["new", "replace"] : ["new"];
+  }
+
+  // Which previewed files a picker accepts: "general" restores everything,
+  // "startup" only adds or replaces a startup from a startup export.
+  function importAllowed(scope, kind) {
+    return scope === "general" ? kind === "appBackup" || kind === "database" : kind === "export";
   }
 
   // The Content-Type POST /api/import expects for a chosen file.
@@ -373,6 +379,7 @@
     normalizeProfile,
     buildRestoreRequest,
     importChoices,
+    importAllowed,
     importContentType,
     countsList,
     changedSections,
@@ -1915,6 +1922,19 @@
     return item;
   }
 
+  function renderGeneralBackup() {
+    const exportLink = el("a", { className: "primary-button", href: Api.urls.appBackup, download: "" }, [
+      icon("download"),
+      el("span", { text: t("settings.backups.generalExport") }),
+    ]);
+    return el("div", { className: "settings-block settings-general-backup" }, [
+      el("h4", { text: t("settings.backups.generalTitle") }),
+      el("p", { className: "settings-hint", text: t("settings.backups.generalHint") }),
+      el("div", { className: "settings-row-actions" }, [exportLink]),
+      el("p", { className: "settings-hint", text: t("settings.backups.generalWarning") }),
+    ]);
+  }
+
   async function renderBackups(container, section, stillCurrent) {
     const actions = backupActions();
     const settings = Settings.get();
@@ -2007,7 +2027,7 @@
     // Export: plain download links.
     const exportLink = (href, text) => el("a", { className: "secondary-button", href, download: "" }, [icon("download"), el("span", { text })]);
     // Sensitive company values (bank accounts, ID numbers) stay out of the
-    // zip and JSON exports unless ticked; the database file holds everything.
+    // zip and JSON exports unless ticked; the general backup holds everything.
     const sensitiveBox = el("input", { type: "checkbox" });
     const exportLinks = [
       [(options) => Api.urls.exportStartup(Api.startupId, "zip", options), t("settings.backups.exportStartupZip", { name: currentStartupName() })],
@@ -2024,11 +2044,13 @@
       el("label", { className: "settings-check" }, [sensitiveBox, el("span", { text: t("settings.backups.includeSensitive") })]),
       el("div", { className: "settings-row-actions" }, [
         ...exportLinks.map((entry) => entry.link),
-        exportLink(Api.urls.exportAll("sqlite"), t("settings.backups.exportDatabase")),
       ]),
     ]);
 
     container.append(
+      renderGeneralBackup(),
+      renderImport(actions, { scope: "general" }),
+      el("h4", { className: "settings-group-title", text: t("settings.backups.startupTitle") }),
       el("div", { className: "settings-block" }, [el("h4", { text: t("settings.backups.nowTitle") }), createForm, createHint]),
       status,
       el("div", { className: "settings-block" }, [el("h4", { text: t("settings.backups.listTitle") }), listDetails]),
@@ -2042,15 +2064,23 @@
         el("p", { className: "settings-hint", text: t("settings.backups.pinnedHint") }),
       ]),
       exportGroup,
-      renderImport(actions),
+      renderImport(actions, { scope: "startup" }),
     );
     await reload();
     if (!stillCurrent()) return;
   }
 
-  function renderImport(actions) {
+  function renderImport(actions, { scope = "startup" } = {}) {
+    const general = scope === "general";
     const status = statusLine();
-    const fileInput = el("input", { type: "file", accept: ".zip,.json,.sqlite,application/zip,application/json", className: "settings-file-input" });
+    status.classList.add("settings-import-status");
+    const fileInput = el("input", {
+      type: "file",
+      accept: general
+        ? ".zip,.sqlite,application/zip,application/x-zip-compressed,application/x-sqlite3,application/vnd.sqlite3"
+        : ".zip,.json,application/zip,application/x-zip-compressed,application/json",
+      className: "settings-file-input",
+    });
     const preview = el("div", { className: "settings-import-preview" });
     fileInput.addEventListener("change", async () => {
       const file = fileInput.files?.[0];
@@ -2059,6 +2089,10 @@
       showStatus(status, t("settings.import.reading", { file: file.name }));
       try {
         const result = await actions.previewImport(file);
+        if (!importAllowed(scope, result.kind)) {
+          showStatus(status, t(general ? "settings.import.notGeneral" : "settings.import.notStartup"), "error");
+          return;
+        }
         showStatus(status, "");
         preview.replaceChildren(renderImportPreview(result, actions, status));
         preview.querySelector("button")?.focus();
@@ -2068,9 +2102,9 @@
         fileInput.value = "";
       }
     });
-    return el("div", { className: "settings-block" }, [
-      el("h4", { text: t("settings.import.title") }),
-      el("p", { className: "settings-hint", text: t("settings.import.hint") }),
+    return el("div", { className: `settings-block settings-import-block ${general ? "settings-general-import" : "settings-startup-import"}` }, [
+      el("h4", { text: t(general ? "settings.backups.generalImportTitle" : "settings.import.title") }),
+      el("p", { className: "settings-hint", text: t(general ? "settings.backups.generalImportHint" : "settings.import.hint") }),
       el("label", { className: "secondary-button settings-file-button" }, [icon("upload"), el("span", { text: t("settings.import.choose") }), fileInput]),
       status,
       preview,
@@ -2080,7 +2114,18 @@
   function renderImportPreview(result, actions, status) {
     const wrap = el("div", { className: "settings-import-card" });
     const info = result.preview || {};
-    if (result.kind === "database") {
+    if (result.kind === "appBackup") {
+      const date = info.exportedAt ? formatInstant(info.exportedAt) : "";
+      wrap.append(
+        el("p", { text: t("settings.import.appBackupSummary", {
+          date,
+          startups: info.startupCount || 0,
+          records: info.recordCount || 0,
+        }) }),
+        el("p", { className: "settings-hint", text: t("settings.import.appBackupMedia", { count: info.mediaFiles || 0 }) }),
+        Array.isArray(info.startups) && info.startups.length ? el("p", { className: "settings-hint", text: info.startups.join(", ") }) : null,
+      );
+    } else if (result.kind === "database") {
       wrap.append(
         el("p", { text: t("settings.import.databaseSummary", { count: info.startupCount || 0, records: info.recordCount || 0 }) }),
         Array.isArray(info.startups) && info.startups.length ? el("p", { className: "settings-hint", text: info.startups.join(", ") }) : null,
@@ -2100,10 +2145,13 @@
     }
     const choices = importChoices(result.kind, info);
     const buttons = choices.map((mode) => {
-      const label = t(`settings.import.modes.${mode}`, { name: currentStartupName() });
+      const label = result.kind === "appBackup" && mode === "database"
+        ? t("settings.import.modes.appBackup")
+        : t(`settings.import.modes.${mode}`, { name: currentStartupName() });
       const control = el("button", { type: "button", className: mode === "new" ? "primary-button" : "danger-button", text: label });
+      const confirmKey = result.kind === "appBackup" ? "settings.import.confirm.appBackup" : `settings.import.confirm.${mode}`;
       control.addEventListener("click", async () => {
-        if (mode !== "new" && !(await root.StartupTrackerDialog.confirm(t(`settings.import.confirm.${mode}`, { name: currentStartupName() }), { danger: true }))) return;
+        if (mode !== "new" && !(await root.StartupTrackerDialog.confirm(t(confirmKey, { name: currentStartupName() }), { danger: true }))) return;
         buttons.forEach((entry) => { entry.disabled = true; });
         showStatus(status, t("settings.import.applying"));
         try {

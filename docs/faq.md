@@ -22,7 +22,7 @@ Deleted records go to the recycle bin in **Settings > Recycle bin** for 30 days.
 
 ## How do I move my data to another computer?
 
-Either export everything (**Settings > Backups > Export**, as a zip) and import it on the other computer, or stop the tracker and copy the whole data folder, `~/.startup-tracker`. Do not copy only `data/tracker.sqlite` while the tracker runs.
+Either export everything (**Settings > Backups > General backup > Export everything (.zip)**) and import that file on the other computer, or stop the tracker and copy the whole data folder, `~/.startup-tracker`. Do not copy only `data/tracker.sqlite` while the tracker runs.
 
 ## Where is my data?
 

@@ -261,4 +261,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { chromeCandidates, findChrome, parseServerUrl, previewJobs };
+module.exports = { chromeCandidates, findChrome, launchChrome, openPage, evaluate, waitFor, parseServerUrl, previewJobs };

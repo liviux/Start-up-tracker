@@ -192,6 +192,13 @@
 .settings-danger-zone p { flex: 1 1 100%; margin: 0; }
 
 .settings-block { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--border); }
+.settings-group-title {
+  margin: 12px 0 -2px;
+  padding-top: 18px;
+  border-top: 3px solid var(--border-strong);
+  font-size: 16px;
+  font-weight: 700;
+}
 .settings-block h4,
 .settings-add-startup h4,
 .settings-bin-group h4 { margin: 0; font-size: 15px; font-weight: 700; }

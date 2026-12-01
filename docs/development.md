@@ -10,7 +10,9 @@ Startup Tracker needs Node.js 22.16 or newer. There is no build step: the browse
 | `npm start` | Starts the tracker in the terminal on its saved port (57322 unless `config.json` says otherwise) with your data folder, `~/.startup-tracker`, and opens your browser. |
 | `node bin/startup-tracker.js <command>` | The `startup-tracker` command from this folder: `start`, `stop`, `status`, `logs`, `doctor` and the rest ([cli.md](cli.md)). `./start.sh` and `start.bat` run it with no command. |
 | `npm run dev` | Starts it on port 57323 with the development data folder `~/.startup-tracker-dev`, without opening a browser. |
-| `npm test` | Runs the tests with a throwaway data folder and random ports. |
+| `npm test` | Runs with a throwaway data folder and random ports. The Chromium smoke test runs when Chrome or Chromium is already available and skips otherwise. |
+| `npm run coverage` | Runs the same tests and reports first-party JavaScript coverage, including files the tests never load. |
+| `npm run coverage:check` | Checks the last coverage run against the 90% line threshold. |
 | `npm run check` | Syntax of every JavaScript file, the CSS bundle, the content JSON, ESLint, the leak scan, the banned-words check and the check that UI text comes from `en.json` (`tools/check-i18n.js`). |
 | `node tools/demo-data.js --data-dir <folder>` | Adds a fictional startup, Northwind Robotics, to the folder's database and prints its address, `/s/<id>/`. Other startups are left alone. A second run refuses unless you add `--force`, which replaces the demo's data. Add `--size large` for about 1,100 records. |
 | `node tools/theme-previews.js` | Rebuilds the theme picker screenshots from the demo data into `public/assets/theme-previews/`. `--only <id>` captures one theme, `--mode light\|dark` overrides its signature mode, and `--width`/`--height` capture another size. It uses a throwaway data folder and Chrome's DevTools protocol. |
@@ -23,6 +25,8 @@ Startup Tracker needs Node.js 22.16 or newer. There is no build step: the browse
 | `node tools/about.js` | Prints the version, data folder, database, media and backup folders, configured port, schema version, database size, integrity, and startup and backup counts. Changes nothing; `--json` for JSON, `--data-dir` for another folder. |
 
 `<backup>` is a backup folder's id from `--list`.
+
+Coverage uses c8 to collect V8 data from the test runner and its Node child processes. It includes `server.js`, `bin/`, `lib/`, `tools/`, and the app's `public/app.js`, `public/js/`, and `public/scripts/`; files tests never execute count as uncovered. Browser scripts run inside Node's `vm` are attributed when tests name their source file. `tests/browser-smoke.test.js` loads Chromium against throwaway tracker data, creates, searches and edits a Marketing target, logs a timeline update, creates Programs and Funding records, creates a shared campaign and assigns it to the target, creates and edits a media URL linked to that target, then adds browser V8 ranges to the same c8 report. `npm run coverage` requires Chrome or Chromium; `npm test` skips the smoke test when neither is installed. GitHub Actions installs Chrome for Testing before its coverage run. Test files, vendored JavaScript in `public/assets/` and `docs/vendor/`, and the lint configuration are outside the first-party runtime scope. The generated report is in `coverage/`.
 
 ## Where data lives
 

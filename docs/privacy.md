@@ -25,4 +25,4 @@ Copying a prompt to paste into a chat app sends nothing by itself: you choose wh
 
 ## Your data folder
 
-The data folder is readable only by your user account (folders `0700`, the API token `0600` on macOS and Linux). Backups and exports stay in it until you move them. An export leaves sensitive Company values out unless you tick them. `startup-tracker doctor` warns when the folder's permissions let other users read it.
+The data folder is readable only by your user account (folders `0700`, the API token `0600` on macOS and Linux). Backups and exports stay in it until you move them. A startup export leaves sensitive Company values out unless you tick them. A general backup holds everything, sensitive values, agent tokens and AI agent environment values included, so keep it private. It does not hold the local API token. `startup-tracker doctor` warns when the folder's permissions let other users read it.

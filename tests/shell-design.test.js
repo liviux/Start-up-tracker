@@ -157,7 +157,7 @@ test("initial paint and application boot respect saved and system themes", () =>
         } } },
         updateTheme: (value) => { bootTheme = value; },
       };
-      vm.runInNewContext(inline, context);
+      vm.runInNewContext(inline, context, { filename: path.join(root, "js", "boot.js") });
       vm.runInNewContext(boot, context);
       const expected = saved || (systemDark ? "dark" : "light");
       assert.equal(paintedTheme, expected);
@@ -177,7 +177,7 @@ test("the first paint picks the saved theme style the same way as the appearance
       localStorage: { getItem: (key) => (key === "startup-tracker-taste" ? saved : null) },
       window: { location: { pathname: "/s/acme-7f3k/" }, matchMedia: () => ({ matches: false }) },
       document: { documentElement: { setAttribute: (key, value) => { if (key === "data-taste") painted = value; } } },
-    });
+    }, { filename: path.join(root, "js", "boot.js") });
     assert.equal(painted, Appearance.normalizeTaste(saved), `saved ${saved}`);
   }
   const variants = fs.readFileSync(path.join(root, "styles", "taste-variants.css"), "utf8");
@@ -216,7 +216,7 @@ test("before paint, a page without a startup hides the tracker for the create sc
       localStorage: { getItem: () => null },
       window: { location: { pathname }, matchMedia: () => ({ matches: false }) },
       document: { documentElement: { setAttribute: (key, value) => attributes.set(key, value) } },
-    });
+    }, { filename: path.join(root, "js", "boot.js") });
     assert.equal(attributes.has("data-no-startup"), hidden, pathname);
   }
   const styles = fs.readFileSync(path.join(root, "styles", "startups.css"), "utf8");

@@ -18,7 +18,8 @@ const files = requested.length
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "startup-tracker-tests-"));
 try {
-  const result = spawnSync(process.execPath, ["--test", ...files], {
+  // Limit parallel files so Chromium-heavy tests do not start too many browsers at once.
+  const result = spawnSync(process.execPath, ["--test", "--test-concurrency=2", ...files], {
     cwd: ROOT,
     stdio: "inherit",
     env: { ...process.env, STARTUP_TRACKER_HOME: home, NO_OPEN: "1", PORT: "0", STARTUP_TRACKER_OFFLINE: "1", STARTUP_TRACKER_TEST_RUN: "1" },

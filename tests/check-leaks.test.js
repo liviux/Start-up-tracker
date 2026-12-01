@@ -48,6 +48,7 @@ test("phone numbers and national-ID-like digit runs are warnings, not errors", (
   assert.ok(hits.every((hit) => hit.level === "warning"));
   // A document id in an official URL, joined with "_", is not one.
   assert.deepEqual(scanText(join("show-data?actid=AC_CEN_22_15178", "07327856")), []);
+  assert.deepEqual(scanText(`${"a".repeat(20)}${join("123456", "7890123")}${"b".repeat(31)}`), [], "a SHA-256 hash is not an ID");
 });
 
 test("banned words are matched by hash, so the word never appears in the code", () => {

@@ -52,7 +52,7 @@ National ID numbers, bank account numbers and any field a template marks as sens
 - are stored on this computer and shown masked (`•••• 1234`) until you choose **Show and edit**;
 - are read and written only through their own route, by the tracker page or with the master token, never by an agent token;
 - are not part of the startup's state, its changes feed, its history, the prompts or the document;
-- are left out of exports unless you tick "Include sensitive company values".
+- are left out of startup exports unless you tick "Include sensitive company values"; a general backup and a database file always hold them.
 
 ## Setup
 

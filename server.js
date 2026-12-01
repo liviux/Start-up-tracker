@@ -107,6 +107,7 @@ backups = createBackupService({
   store,
   backupDir,
   mediaDir,
+  secretsDir: paths.secretsDir,
   appVersion: APP_VERSION,
   readSettings: () => settingsStore.readSettings(store),
   onDataReplaced: forgetCachedState,
@@ -565,6 +566,11 @@ async function handleApiRequest(req, res, url) {
 
   if (pathname === "/api/export" && req.method === "GET") {
     const format = url.searchParams.get("format") || "zip";
+    if (format === "app") {
+      const exported = backups.exportApp();
+      sendDownload(res, exported.data, exported.contentType, `startup-tracker-backup-${fileStamp()}.zip`);
+      return;
+    }
     if (format === "sqlite") {
       sendDownload(res, backups.exportDatabase(), "application/vnd.sqlite3", `startup-tracker-database-${fileStamp()}.sqlite`);
       return;

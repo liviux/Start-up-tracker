@@ -17,7 +17,7 @@
   "use strict";
 
   // Kept in step with package.json by tests/client-api.test.js.
-  const APP_VERSION = "1.2.1";
+  const APP_VERSION = "1.3.0";
   // Same rule as the server's ids: a slug plus a random suffix.
   const STARTUP_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
   const STORAGE_PREFIX = "startup-tracker";
@@ -187,6 +187,9 @@
     backupDownload: (backupId) => `/api/backups/${encodeBackupId(backupId)}/download`,
     // format: "zip" or "json"; the whole database is exportAll("sqlite").
     // Sensitive company values are left out unless includeSensitive is set.
+    // appBackup is the general backup: a zip with the whole database, media
+    // and the AI agents' environment values.
+    appBackup: "/api/export?format=app",
     exportStartup: (startupId, format = "zip", { includeSensitive = false } = {}) => withQuery(`/api/s/${encodeId(startupId)}/export`, { format, includeSensitive: includeSensitive ? "1" : "" }),
     exportAll: (format = "zip", startupIds, { includeSensitive = false } = {}) => withQuery("/api/export", {
       format,

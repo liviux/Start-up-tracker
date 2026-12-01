@@ -25,7 +25,23 @@ jobs:
           cache: npm
       - run: npm ci
       # Tests that need a POSIX shell (bash) skip themselves on Windows.
-      - run: npm test
+      - name: Run tests
+        if: matrix.os != 'ubuntu-latest' || matrix.node != 22
+        run: npm test
+      - name: Set up Chrome for coverage
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        id: chrome
+        uses: browser-actions/setup-chrome@v2
+        with:
+          install-dependencies: true
+      - name: Run coverage
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        run: npm run coverage
+        env:
+          STARTUP_TRACKER_CHROME: ${{ steps.chrome.outputs.chrome-path }}
+      - name: Check coverage
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        run: npm run coverage:check
       - run: npm run check
 
   install-scripts:

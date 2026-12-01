@@ -120,6 +120,7 @@ test("every text the setup shows is in en.json", () => {
     ...Wizard.FULL_STEPS.map((step) => `setup.steps.${step}`),
     ...Object.values(Wizard.TRACK_SECTIONS).map((section) => `setup.track.title.${section}`),
     ...["one", "two", "three"].map((key) => `setup.welcome.points.${key}`),
+    ...["importTitle", "importHint", "importChoose", "importReading", "importWrongFile", "importAppSummary", "importDatabaseSummary", "importMedia", "importSafety", "importRestore", "importConfirm", "importApplying", "importFailed", "importDone"].map((key) => `setup.welcome.${key}`),
     "setup.required.name",
     "setup.required.timeZone",
   ];

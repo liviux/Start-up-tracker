@@ -75,7 +75,9 @@ const GENERIC_RULES = [
   // A 13-digit number glued to an identifier with "_" (as in an official
   // site's document id) is not a personal number.
   { id: "national-id-like", level: "warning", pattern: /(?<![\d.])[1-8]\d{12}(?![\d.])/g,
-    allow: (match) => match.input[match.index - 1] === "_" },
+    allow: (match) => match.input[match.index - 1] === "_" ||
+      [...match.input.slice(Math.max(0, match.index - 63), match.index + 76).matchAll(/\b[a-f\d]{64}\b/gi)]
+        .some((hash) => hash.index <= Math.min(63, match.index) && hash.index + 64 >= Math.min(63, match.index) + match[0].length) },
   { id: "phone", level: "warning", pattern: /\+\d[\d ().-]{8,24}\d/g,
     allow: (match) => match[0].replace(/\D/g, "").length < 9 },
   { id: "api-key", level: "error", pattern: /\b(?:sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|xox[abpr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|hf_[A-Za-z0-9]{30,}|glpat-[A-Za-z0-9_-]{20,})/g },

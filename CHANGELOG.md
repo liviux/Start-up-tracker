@@ -2,6 +2,15 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-01
+
+### Added
+- Settings > Backups starts with a **General backup**: **Export everything (.zip)** downloads the whole database, all uploaded media and the AI agents' environment values, and **Restore a general backup** imports that file or a `.sqlite` database over the whole tracker.
+- The setup's Welcome screen offers **Already have a backup?** on a new installation. Importing a general backup or database replaces the empty tracker and opens it.
+
+### Changed
+- The startup backups, restore controls and startup `.zip`/`.json` exports now sit below the General backup block. The startup import accepts startup exports only; whole-database import is in General backup.
+
 ## [1.2.1] - 2026-11-19
 
 ### Fixed

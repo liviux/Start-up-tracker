@@ -1172,7 +1172,24 @@
         "one": "Track marketing, programs and opportunities, funding and company tasks in one place.",
         "two": "Everything stays on this computer, in a folder only you can read.",
         "three": "Only the startup name and your time zone are required. You can skip the rest and change it later in Settings."
-      }
+      },
+      "importTitle": "Already have a backup?",
+      "importHint": "Import a general app backup (.zip) or a database file (.sqlite). This replaces everything in this installation and closes the setup.",
+      "importChoose": "Choose a backup file",
+      "importReading": "Checking {file}…",
+      "importWrongFile": "This is not a general backup. Choose the .zip exported from Settings > Backups, or a .sqlite database.",
+      "importAppSummary": "A general backup from {date} with {startups} startups and {records} records.",
+      "importDatabaseSummary": "A database with {startups} startups and {records} records.",
+      "importMedia": {
+        "one": "It also holds 1 media file.",
+        "other": "It also holds {count} media files."
+      },
+      "importSafety": "A safety backup is taken first. Every startup, all settings and the media files in this installation are replaced. Media files that are not in the backup stay on disk.",
+      "importRestore": "Import and replace everything",
+      "importConfirm": "Import {file}? Every startup, all settings and the media files in this installation are replaced.",
+      "importApplying": "Importing…",
+      "importFailed": "Import failed: {error}",
+      "importDone": "Backup imported. Loading the tracker…"
     },
     "basics": {
       "title": "Basics",
@@ -1783,6 +1800,13 @@
     },
     "backups": {
       "intro": "A backup holds the whole database, every startup and the shared settings, plus the media files.",
+      "generalTitle": "General backup",
+      "generalHint": "One file with everything: every startup, all settings and the uploaded media. Use it to move the tracker to another computer or to keep a full copy.",
+      "generalExport": "Export everything (.zip)",
+      "generalWarning": "The file holds your whole database, including agent tokens and agent environment values, and sensitive company values such as bank accounts and ID numbers. Keep it private.",
+      "generalImportTitle": "Restore a general backup",
+      "generalImportHint": "Choose a general backup (.zip) or a database file (.sqlite). Everything in this installation is replaced after a safety backup.",
+      "startupTitle": "This startup",
       "nowTitle": "Back up now",
       "backUpNow": "Back up now",
       "label": "Label (optional)",
@@ -1888,13 +1912,20 @@
       "exportAllZip": "All startups (zip)",
       "exportAllJson": "All startups (JSON)",
       "exportDatabase": "Whole database (.sqlite)",
-      "includeSensitive": "Include sensitive company values (bank accounts, ID numbers). The database file always holds them.",
+      "includeSensitive": "Include sensitive company values (bank accounts, ID numbers) in these exports.",
       "automatic": "Take automatic backups (when the tracker starts, and at the interval below while you make changes)"
     },
     "import": {
-      "title": "Import",
-      "hint": "A zip or JSON export, or a .sqlite database. You see what it holds before anything changes.",
+      "title": "Import a startup",
+      "hint": "A .zip or .json export of one startup. You see what it holds before anything changes.",
       "choose": "Choose a file",
+      "notGeneral": "This is not a general backup. Choose the .zip from \"Export everything\", or a .sqlite database.",
+      "notStartup": "This is not a startup export. Import a general backup under General backup above.",
+      "appBackupSummary": "A general backup from {date} with {startups} startups and {records} records.",
+      "appBackupMedia": {
+        "one": "It also holds 1 media file.",
+        "other": "It also holds {count} media files."
+      },
       "reading": "Checking {file}…",
       "failed": "Import failed: {error}",
       "mediaFiles": {
@@ -1910,11 +1941,13 @@
       "modes": {
         "new": "Add as a new startup",
         "replace": "Replace {name}",
-        "database": "Restore the whole database"
+        "database": "Restore the whole database",
+        "appBackup": "Restore everything"
       },
       "confirm": {
         "replace": "Replace every record of {name} with the import?",
-        "database": "Replace every startup and the shared settings with this database?"
+        "database": "Replace every startup and the shared settings with this database?",
+        "appBackup": "Replace every startup, all settings and the uploaded media with this general backup? Media files that are not in the backup stay on disk."
       },
       "safetyFirst": "A safety backup is taken first.",
       "applying": "Importing…",

@@ -30,7 +30,8 @@ function browserPage(fetch) {
     clearTimeout,
   };
   sandbox.globalThis = sandbox;
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../public/js/agents-page.js"), "utf8"), sandbox);
+  const filename = path.join(__dirname, "../public/js/agents-page.js");
+  vm.runInNewContext(fs.readFileSync(filename, "utf8"), sandbox, { filename });
   return { Page: sandbox.module.exports, sources };
 }
 

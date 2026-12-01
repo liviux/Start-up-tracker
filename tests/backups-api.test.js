@@ -10,6 +10,7 @@ const path = require("node:path");
 const test = require("node:test");
 const { GLOBAL_STARTUP_ID, SCHEMA_VERSION, TrackerSqliteStore, verifyDatabaseFile } = require("../lib/tracker-sqlite-store");
 const startupsLib = require("../lib/startups");
+const { readZip } = require("../lib/backups/zip");
 const { startServer, makeTempHome } = require("./helpers/server");
 const { handMadeZip } = require("./helpers/zip");
 const { browserFetch, sendJson, createStartup, saveOperations, uploadFile, seedStartup } = require("./helpers/api");
@@ -689,6 +690,71 @@ test("a database export imports over the whole database", async () => {
     const refused = await prepareImport(url, broken, "application/octet-stream");
     assert.equal(refused.status, 400);
     assert.equal(refused.payload.code, "badDatabase");
+  } finally {
+    await server.stop();
+  }
+});
+
+test("a general backup exports the whole database and media and imports over everything", async () => {
+  const server = await startServer();
+  const url = server.url;
+  try {
+    const kept = await createStartup(url, "Kept");
+    const other = await createStartup(url, "Other");
+    const upload = await (await uploadFile(url, kept.id, "pitch.txt", "pitch from the backup")).json();
+    fs.mkdirSync(path.join(server.home, "secrets"), { recursive: true });
+    fs.writeFileSync(path.join(server.home, "secrets", "agent-env.json"), '{"alpha":{"KEY":"value"}}\n');
+    await fillSections(url, kept.id, { items: [{ id: "k1", title: "As backed up" }] });
+    await fillSections(url, other.id, { items: [{ id: "o1", title: "Other record" }] });
+    await sendJson(`${url}api/settings`, "PATCH", { settings: { yourName: "Backup name" } });
+
+    const { response, data } = await download(url, "api/export?format=app");
+    assert.equal(response.headers.get("content-type"), "application/zip");
+    assert.match(response.headers.get("content-disposition"), /^attachment; filename="startup-tracker-backup-\d{8}-\d{6}\.zip"$/);
+    const files = readZip(data);
+    const manifest = JSON.parse(files.find((file) => file.name === "manifest.json").data.toString("utf8"));
+    assert.equal(manifest.format, "startup-tracker-app-backup");
+    assert.equal(manifest.formatVersion, 1);
+    assert.deepEqual(manifest.startups.map((entry) => entry.name).sort(), ["Kept", "Other"]);
+    assert.equal(manifest.media.files, 1);
+    assert.equal(manifest.secrets, true);
+    assert.ok(files.some((file) => file.name === "tracker.sqlite"));
+    assert.ok(files.some((file) => file.name === `media/${kept.id}/${upload.storedName}`), "the media file keeps its data-folder path");
+    const databaseFile = path.join(server.home, "general-backup.sqlite");
+    fs.writeFileSync(databaseFile, files.find((file) => file.name === "tracker.sqlite").data);
+    assert.equal(verifyDatabaseFile(databaseFile).ok, true);
+
+    // Change the data and remove the media file, then restore the general backup.
+    const { payload } = await readState(url, kept.id);
+    await save(url, kept.id, [{ type: "upsert", section: "items", id: "k1", value: { id: "k1", title: "Changed after the backup" }, baseRevision: payload.revisionMap.records.items.k1 }]);
+    await sendJson(`${url}api/settings`, "PATCH", { settings: { yourName: "After the backup" } });
+    fs.rmSync(path.join(server.home, "media", kept.id, upload.storedName));
+    fs.rmSync(path.join(server.home, "secrets", "agent-env.json"));
+    const later = await createStartup(url, "Later");
+    const laterUpload = await (await uploadFile(url, later.id, "later.txt", "not in the backup")).json();
+
+    const prepared = await prepareImport(url, data, "application/zip");
+    assert.equal(prepared.status, 200, JSON.stringify(prepared.payload));
+    assert.equal(prepared.payload.kind, "appBackup");
+    assert.equal(prepared.payload.preview.startupCount, 2);
+    assert.deepEqual(prepared.payload.preview.startups.sort(), ["Kept", "Other"]);
+    assert.equal(prepared.payload.preview.recordCount, 2);
+    assert.equal(prepared.payload.preview.mediaFiles, 1);
+    assert.equal(prepared.payload.preview.mediaBytes, "pitch from the backup".length);
+    assert.equal((await applyImport(url, prepared.payload.token, { mode: "new" })).status, 400, "a general backup restores everything");
+    assert.deepEqual((await listStartups(url)).map((entry) => entry.id).sort(), [kept.id, later.id, other.id].sort(), "the preview changed nothing");
+
+    const applied = await applyImport(url, prepared.payload.token, { mode: "database" });
+    assert.equal(applied.status, 200, JSON.stringify(applied.payload));
+    assert.deepEqual(applied.payload.imported.startups.map((entry) => entry.id).sort(), [kept.id, other.id].sort());
+    assert.deepEqual(applied.payload.imported.media, { written: 1, bytes: "pitch from the backup".length });
+    assert.equal((await browserFetch(`${url}api/s/${later.id}/state`)).status, 404, "a startup made after the backup is gone");
+    assert.deepEqual((await readState(url, kept.id)).payload.state.items, [{ id: "k1", title: "As backed up" }]);
+    assert.equal((await (await browserFetch(`${url}api/settings`)).json()).settings.yourName, "Backup name");
+    assert.equal(fs.readFileSync(path.join(server.home, "media", kept.id, upload.storedName), "utf8"), "pitch from the backup");
+    assert.equal(fs.readFileSync(path.join(server.home, "secrets", "agent-env.json"), "utf8"), '{"alpha":{"KEY":"value"}}\n');
+    assert.ok(fs.existsSync(path.join(server.home, "media", later.id, laterUpload.storedName)), "media files the backup does not list stay on disk");
+    assert.equal((await listBackups(url)).find((entry) => entry.id === applied.payload.imported.safetyBackup).kind, "safety");
   } finally {
     await server.stop();
   }

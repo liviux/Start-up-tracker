@@ -12,14 +12,14 @@ Only two things are required: the startup's name and your time zone. Every other
 
 The setup has eleven screens. The three "What to track" pages are grouped under step 6 here.
 
-1. **Welcome**: what the tracker does, and that your data stays on this computer.
+1. **Welcome**: what the tracker does, and that your data stays on this computer. **Already have a backup?** imports a general backup or a `.sqlite` database. It replaces the empty tracker, closes the setup and opens the tracker. See [Backups](backups.md).
 2. **Basics**, shared by every startup: time zone (the one your browser reports is filled in; confirm it or pick another), date format, theme, light or dark, and language (English for now).
 3. **Your startup**: name, icon, one-liner, description, industry, website, country, company template, the state or province when the template asks for one, default currency and home city or region. While you type the name or pick an icon, the browser tab shows them the way they will look. Picking a country suggests its currency and puts that country's templates first; the rest are grouped by country, so Germany's GmbH and UG sit together and France's SARL and SAS sit together. You can also pick the Generic template or "Not incorporated yet". See [Company](company.md).
 4. **Links**: your website, profiles and pages. **Add link** opens one row at a time; **Cancel** closes it without adding anything. Paste an address and its type is picked for you (GitHub, LinkedIn, Product Hunt and so on), or pick it yourself. Reorder with the arrows. The links show in the **Links** menu at the top of the page, each with its icon, and fill `{{STARTUP_LINKS}}` in prompts.
 5. **AI context**: the "Company and founders" text every prompt carries (`{{CONSTRAINTS}}`), with the same topic buttons as in Settings. See [Prompts](prompts.md).
 6. **What to track**: one page each for Marketing, Programs and Funding. Tick the categories that matter to you; the ones the library marks **Recommended** are ticked already. Each page has a search box, **All** and **None** for every branch and a counter. **Skip** puts that section back to the Recommended categories. **Turn everything on** is there too, after a note that picking takes 10 to 20 minutes and that fewer categories mean less noise. You can change all of it later in **Extra > Categories**. See [Categories](categories.md).
 7. **AI agents** (optional): the agents found on this computer, with Add and Check, and the default model. Models appear after **Check**. The same as **Settings > AI agents**. See [AI agents](agents.md).
-8. **Backups**: whether automatic backups run, how many hours apart they are taken (six by default, and you can enter any number) and how many to keep (20 by default). It also shows where your data folder is. See [Backups](backups.md).
+8. **Backups**: whether automatic backups run, how many hours apart they are taken (six by default, and you can enter any number) and how many to keep (20 by default). It also shows where your data folder is. The general backup is on the same page in Settings. See [Backups](backups.md).
 9. **Done**: what you skipped, and three ways on: **Open the tracker**, **Add another startup** (steps 3 to 6 again) or **Add a demo startup to explore**.
 
 ## Finishing later

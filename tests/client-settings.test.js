@@ -248,8 +248,15 @@ test("comparisons and counts show only what would change", () => {
 
 test("an import offers what its file allows and sends the right type", () => {
   assert.deepEqual(Panel.importChoices("database", {}), ["database"]);
+  assert.deepEqual(Panel.importChoices("appBackup", {}), ["database"]);
   assert.deepEqual(Panel.importChoices("export", { startups: [{ id: "a" }] }), ["new", "replace"]);
   assert.deepEqual(Panel.importChoices("export", { startups: [{ id: "a" }, { id: "b" }] }), ["new"]);
+  assert.equal(Panel.importAllowed("general", "appBackup"), true);
+  assert.equal(Panel.importAllowed("general", "database"), true);
+  assert.equal(Panel.importAllowed("general", "export"), false);
+  assert.equal(Panel.importAllowed("startup", "export"), true);
+  assert.equal(Panel.importAllowed("startup", "appBackup"), false);
+  assert.equal(Panel.importAllowed("startup", "database"), false);
   assert.equal(Panel.importContentType("acme.zip"), "application/zip");
   assert.equal(Panel.importContentType("ACME.JSON"), "application/json");
   assert.equal(Panel.importContentType("tracker.sqlite"), "application/octet-stream");
@@ -268,6 +275,7 @@ test("after an import the page reloads or opens the new startup", async () => {
   for (const [mode, body, expected] of [
     ["new", { mode: "new", origin: "ui" }, "assign /s/new-1a2b/"],
     ["replace", { mode: "replace", startupId: "acme-7f3k", origin: "ui" }, "reload"],
+    ["database", { mode: "database", origin: "ui" }, "reload"],
   ]) {
     const calls = [];
     const actions = Panel.createBackupActions({

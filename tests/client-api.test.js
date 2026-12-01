@@ -19,7 +19,7 @@ const startupsSource = fs.readFileSync(path.join(root, "js", "startups.js"), "ut
 function loadApi(pathname, extra = {}) {
   const context = { location: { pathname }, URLSearchParams, ...extra };
   context.globalThis = context;
-  vm.runInNewContext(apiSource, context);
+  vm.runInNewContext(apiSource, context, { filename: path.join(root, "js", "api.js") });
   return context.StartupTrackerApi;
 }
 
@@ -67,6 +67,7 @@ test("startup routes are prefixed with /api/s/<id> and other routes are fixed", 
   assert.equal(api.urls.exportStartup("acme-7f3k"), "/api/s/acme-7f3k/export?format=zip");
   assert.equal(api.urls.exportStartup("acme-7f3k", "json"), "/api/s/acme-7f3k/export?format=json");
   assert.equal(api.urls.exportAll("sqlite"), "/api/export?format=sqlite");
+  assert.equal(api.urls.appBackup, "/api/export?format=app");
   assert.equal(api.urls.exportStartup("acme-7f3k", "json", { includeSensitive: true }), "/api/s/acme-7f3k/export?format=json&includeSensitive=1");
   assert.equal(api.urls.exportAll("zip", undefined, { includeSensitive: true }), "/api/export?format=zip&includeSensitive=1");
   assert.equal(api.urls.exportAll("zip", ["acme-7f3k", "beta-0000"]), "/api/export?format=zip&startups=acme-7f3k%2Cbeta-0000");

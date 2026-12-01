@@ -281,11 +281,94 @@
     // ---- steps: each returns { title, intro, body, save() } -------------------
 
     const builders = {
-      welcome: async () => ({
-        title: t("setup.welcome.title"),
-        intro: t("setup.welcome.intro"),
-        body: h("ul", { className: "setup-points" }, ["one", "two", "three"].map((key) => h("li", { text: t(`setup.welcome.points.${key}`) }))),
-      }),
+      welcome: async () => {
+        const importStatus = h("p", { className: "setup-hint", role: "status" });
+        const importPreview = h("div", { className: "setup-import-preview" });
+        const importInput = h("input", {
+          type: "file",
+          accept: ".zip,.sqlite,application/zip,application/x-zip-compressed,application/x-sqlite3,application/vnd.sqlite3",
+          className: "setup-file-input",
+        });
+        const importBlock = h("div", { className: "setup-import" }, [
+          h("h3", { className: "setup-import-title", text: t("setup.welcome.importTitle") }),
+          h("p", { className: "setup-hint", text: t("setup.welcome.importHint") }),
+          h("label", { className: "secondary-button setup-file-button" }, [
+            h("span", { text: t("setup.welcome.importChoose") }),
+            importInput,
+          ]),
+          importStatus,
+          importPreview,
+        ]);
+        importInput.addEventListener("change", () => act(async () => {
+          const file = importInput.files?.[0];
+          if (!file) return;
+          importPreview.replaceChildren();
+          importStatus.textContent = t("setup.welcome.importReading", { file: file.name });
+          importInput.disabled = true;
+          try {
+            const contentType = root.StartupTrackerSettingsPanel?.importContentType?.(file.name, file.type) || "application/octet-stream";
+            const response = await root.fetch(Api.urls.import, {
+              method: "POST",
+              cache: "no-store",
+              headers: { "Content-Type": contentType },
+              body: file,
+            });
+            const parsed = await response.json().catch(() => ({}));
+            if (!response.ok || parsed.ok === false) throw new Error(parsed.message || parsed.error || `HTTP ${response.status}`);
+            if (parsed.kind !== "appBackup" && parsed.kind !== "database") {
+              importStatus.textContent = t("setup.welcome.importWrongFile");
+              return;
+            }
+            const info = parsed.preview || {};
+            const date = info.exportedAt ? new Date(info.exportedAt).toLocaleDateString(I18n.getLocale()) : "";
+            const summary = parsed.kind === "appBackup"
+              ? t("setup.welcome.importAppSummary", { date, startups: info.startupCount || 0, records: info.recordCount || 0 })
+              : t("setup.welcome.importDatabaseSummary", { startups: info.startupCount || 0, records: info.recordCount || 0 });
+            const restoreButton = h("button", {
+              type: "button",
+              className: "danger-button",
+              text: t("setup.welcome.importRestore"),
+            });
+            restoreButton.addEventListener("click", () => act(async () => {
+              if (root.StartupTrackerDialog?.confirm && !(await root.StartupTrackerDialog.confirm(t("setup.welcome.importConfirm", { file: file.name }), { danger: true }))) return;
+              restoreButton.disabled = true;
+              importStatus.textContent = t("setup.welcome.importApplying");
+              try {
+                await request(Api.urls.importApply(parsed.token), { method: "POST", body: { mode: "database" } });
+                importStatus.textContent = t("setup.welcome.importDone");
+                await remember({ open: false, completed: true });
+                dialog.close();
+                dialog.remove();
+                root.location.assign("/");
+              } catch (error) {
+                restoreButton.disabled = false;
+                importStatus.textContent = t("setup.welcome.importFailed", { error: error.message });
+              }
+            }));
+            importPreview.replaceChildren(h("div", { className: "setup-import-card" }, [
+              h("p", { text: summary }),
+              parsed.kind === "appBackup" ? h("p", { className: "setup-hint", text: t("setup.welcome.importMedia", { count: info.mediaFiles || 0 }) }) : null,
+              h("p", { className: "setup-hint", text: t("setup.welcome.importSafety") }),
+              restoreButton,
+            ]));
+            importStatus.textContent = "";
+            restoreButton.focus();
+          } catch (error) {
+            importStatus.textContent = t("setup.welcome.importFailed", { error: error.message });
+          } finally {
+            importInput.disabled = false;
+            importInput.value = "";
+          }
+        }));
+        return {
+          title: t("setup.welcome.title"),
+          intro: t("setup.welcome.intro"),
+          body: [
+            h("ul", { className: "setup-points" }, ["one", "two", "three"].map((key) => h("li", { text: t(`setup.welcome.points.${key}`) }))),
+            importBlock,
+          ],
+        };
+      },
 
       basics: async () => {
         const Settings = root.StartupTrackerSettings;

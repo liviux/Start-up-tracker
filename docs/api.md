@@ -191,6 +191,8 @@ A record whose status is not in the list keeps its value. The page shows it as "
 
 A backup is a folder in `backups/` holding `tracker.sqlite` (the whole database, every startup and the global settings) and `media-manifest.json` (every media file with its SHA-256). Media files are stored once in `backups/media-store/<sha256>` and shared by all backups.
 
+The general backup in Settings > Backups is different: it is a download, not a folder, made of `tracker.sqlite` and the media files in one zip (see Export and import below).
+
 Three kinds:
 
 - `automatic`: when the server starts and the data changed since the newest backup, and every `backups.intervalHours` (six by default) while edits are made, unless the setting `backups.automatic` is `false`. The newest `backups.keepAutomatic` are kept.
@@ -227,11 +229,11 @@ The Company records live in the startup's own sections: `companyProfile` (one ob
 | Route | What it does |
 |---|---|
 | `GET /api/s/:id/export?format=zip` | One startup as a zip: JSON per section, its media files and a manifest. `format=json` leaves the media out. Sensitive company values are left out unless `includeSensitive=1`. |
-| `GET /api/export?format=zip&startups=<id>,<id>` | Several startups (all open ones when `startups` is left out). `format=sqlite` downloads a verified copy of the whole database instead. |
-| `POST /api/import` | The file as the request body (`application/zip`, `application/json` or `application/octet-stream`, up to 512 MB). Nothing changes yet: the answer is `{ token, kind, preview }`. `kind` is `export` (with record counts per startup and section, and `unmappedStatuses`: the status values in each startup's records that this tracker's list does not know, as `{ id, count }`; the import keeps them unchanged) or `database` (a `.sqlite` backup, with its startup count). |
-| `POST /api/import/:token/apply` | Body: `{ mode: "new" }` adds every startup in the export as a new startup, `{ mode: "replace", startupId }` replaces that startup with the export's only one, `{ mode: "database" }` restores a `.sqlite` file over the whole database. A safety backup comes first. Tokens expire after 15 minutes. |
+| `GET /api/export?format=zip&startups=<id>,<id>` | Several startups (all open ones when `startups` is left out). `format=app` downloads a general backup: a zip with `manifest.json`, a verified `tracker.sqlite`, the AI agents' environment values when there are any (`secrets/agent-env.json`; never the API token) and every media file under `media/`. `format=sqlite` downloads just the verified database. |
+| `POST /api/import` | The file as the request body (`application/zip`, `application/json` or `application/octet-stream`, up to 512 MB). Nothing changes yet: the answer is `{ token, kind, preview }`. `kind` is `export` (with record counts per startup and section, and `unmappedStatuses`: the status values in each startup's records that this tracker's list does not know, as `{ id, count }`; the import keeps them unchanged), `database` (a `.sqlite` backup, with its startup count) or `appBackup` (the general backup zip, with its startup names, record count, media file count and media bytes). |
+| `POST /api/import/:token/apply` | Body: `{ mode: "new" }` adds every startup in the export as a new startup, `{ mode: "replace", startupId }` replaces that startup with the export's only one, `{ mode: "database" }` restores a `.sqlite` file over the whole database, or a general backup over the database and its media files. A safety backup comes first. Tokens expire after 15 minutes. |
 
-Zip entries with `..`, absolute paths or symbolic links are refused, as are archives with more than 20,000 entries or more than 2 GB of content. The `secrets/` folder is never exported.
+Zip entries with `..`, absolute paths or symbolic links are refused, as are archives with more than 20,000 entries or more than 2 GB of content. Startup exports never include the `secrets/` folder; a general backup includes only `secrets/agent-env.json`, never the API token.
 
 ## Recycle bin
 
