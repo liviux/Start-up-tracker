@@ -7,6 +7,9 @@ All notable changes to this project are listed here. The format follows [Keep a 
 ### Added
 - **Export everything** shows a progress bar and the percentage while the backup downloads, then confirms when the file is ready.
 
+### Changed
+- Loading, shared search and table interactions are faster.
+
 ## [1.3.6] - 2026-12-01
 
 ### Fixed
