@@ -28,6 +28,8 @@ jobs:
       - name: Run tests
         if: matrix.os != 'ubuntu-latest' || matrix.node != 22
         run: npm test
+        env:
+          STARTUP_TRACKER_SKIP_BROWSER: ${{ matrix.os == 'ubuntu-latest' && '0' || '1' }}
       - name: Set up Chrome for coverage
         if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         id: chrome

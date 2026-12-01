@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 
-const { chromeCandidates, parseServerUrl, previewJobs } = require("../tools/theme-previews.js");
+const { chromeCandidates, findChrome, parseServerUrl, previewJobs } = require("../tools/theme-previews.js");
 
 test("the preview server address is read from its first line", () => {
   assert.equal(parseServerUrl("Startup Tracker: http://127.0.0.1:57322/\nData folder: /tmp/x"), "http://127.0.0.1:57322/");
@@ -17,6 +17,8 @@ test("Chrome is looked for in the configured places before the cache", () => {
   assert.equal(candidates[0], "/opt/chrome");
   assert.ok(candidates.includes("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"));
   assert.ok(!candidates.some((entry) => entry.startsWith("/var/empty/.cache")), "a missing cache adds no paths");
+  assert.equal(findChrome({ STARTUP_TRACKER_SKIP_BROWSER: "1" }), null, "CI can skip the Chromium suite on a platform");
+  assert.equal(findChrome({ STARTUP_TRACKER_SKIP_BROWSER: "1", STARTUP_TRACKER_CHROME: process.execPath }), process.execPath, "an explicit browser still runs a tool");
 });
 
 test("each preview uses the theme's signature mode", () => {

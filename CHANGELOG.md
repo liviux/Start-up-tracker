@@ -2,6 +2,14 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.3] - 2026-12-01
+
+### Changed
+- GitHub Actions runs the Chromium browser tests on Ubuntu; macOS and Windows run the rest of the test suite with `STARTUP_TRACKER_SKIP_BROWSER=1`.
+
+### Fixed
+- The offline and conflict browser tests wait for the reloaded page and report whether the review, the list or the server stayed behind.
+
 ## [1.3.2] - 2026-12-01
 
 ### Fixed

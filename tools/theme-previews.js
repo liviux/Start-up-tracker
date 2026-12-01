@@ -60,6 +60,10 @@ function chromeCandidates(env = process.env, home = os.homedir()) {
 }
 
 function findChrome(env = process.env) {
+  // CI runs the Chromium suite on Ubuntu. Other runners set this so the Node
+  // tests still run there without depending on Chromium timing. An explicit
+  // STARTUP_TRACKER_CHROME wins, because a tool run asks for that browser.
+  if (env.STARTUP_TRACKER_SKIP_BROWSER === "1" && !env.STARTUP_TRACKER_CHROME) return null;
   for (const candidate of chromeCandidates(env)) {
     try {
       if (candidate && fs.statSync(candidate).isFile()) return candidate;
