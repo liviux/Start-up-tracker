@@ -46,7 +46,7 @@ test("CLI rejects invalid theme and mode before creating the output directory", 
   }
 });
 
-test("screenshot setup failure cleans up its server, browser profile, and output", () => {
+test("screenshot setup failure cleans up its server, browser profile, and output", { skip: process.platform === "win32" && "the fixture is a POSIX executable" }, () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "theme-previews-flow-"));
   const fakeChrome = path.join(temp, "fake-chrome");
   const chromeSource = [

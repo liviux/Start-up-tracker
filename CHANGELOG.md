@@ -2,6 +2,12 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.4] - 2026-12-01
+
+### Fixed
+- The leak-scan CLI error test accepts the backslash path Windows prints.
+- The fake-Chrome screenshot fixture is skipped on Windows, where a POSIX executable cannot run.
+
 ## [1.3.3] - 2026-12-01
 
 ### Changed

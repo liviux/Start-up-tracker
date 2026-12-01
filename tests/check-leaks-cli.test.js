@@ -146,7 +146,7 @@ test("CLI errors cover invalid pattern files, broken allowlists and history outs
     put(temp.root, "tools/leak-allowlist.json", "not JSON");
     const badAllowlist = temp.run(["safe.txt"], { patterns: false });
     assert.equal(badAllowlist.status, 2);
-    assert.match(badAllowlist.stderr, /Cannot read tools\/leak-allowlist\.json/);
+    assert.match(badAllowlist.stderr, /Cannot read tools[\\/]leak-allowlist\.json/);
 
     fs.rmSync(path.join(temp.root, "tools/leak-allowlist.json"));
     const noGitHistory = temp.run(["--history"], { patterns: false });
