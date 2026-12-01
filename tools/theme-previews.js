@@ -170,7 +170,15 @@ async function openPage(port) {
 }
 
 async function evaluate(page, expression) {
-  const result = await page.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+  let result;
+  try {
+    result = await page.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+  } catch (error) {
+    // A reload can replace the JavaScript context just as the next wait checks
+    // it. Treat that as "not ready yet"; the caller's wait loop tries again.
+    if (/Inspected target navigated or closed|Execution context was destroyed|Cannot find context/i.test(error.message)) return undefined;
+    throw error;
+  }
   if (result.exceptionDetails) throw new Error(result.exceptionDetails.text || "The page threw while rendering.");
   return result.result?.value;
 }

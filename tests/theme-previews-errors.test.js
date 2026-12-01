@@ -112,6 +112,7 @@ test("page setup passes DevTools command errors to the caller", async () => {
 
 test("evaluation returns values and surfaces browser exceptions", async () => {
   assert.equal(await evaluate({ send: async () => ({ result: { value: "ready" } }) }, "document.readyState"), "ready");
+  assert.equal(await evaluate({ send: async () => { throw new Error("Inspected target navigated or closed"); } }, "document.title"), undefined, "a navigation race is not ready yet");
   await assert.rejects(
     evaluate({ send: async () => ({ exceptionDetails: { text: "Uncaught TypeError: broken page" } }) }, "render()"),
     /Uncaught TypeError: broken page/,
@@ -120,6 +121,7 @@ test("evaluation returns values and surfaces browser exceptions", async () => {
     evaluate({ send: async () => ({ exceptionDetails: {} }) }, "render()"),
     /The page threw while rendering/,
   );
+  await assert.rejects(evaluate({ send: async () => { throw new Error("Runtime is gone"); } }, "1"), /Runtime is gone/);
 });
 
 test("render wait distinguishes ready from timed out states", async () => {

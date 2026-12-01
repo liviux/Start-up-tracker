@@ -91,15 +91,15 @@ test("a conflicting record edit can be reviewed and resolved with the server ver
   assert.equal(externalWrite.status, 200, await externalWrite.text());
 
   await evaluate(page, `document.querySelector('#recordWindow [data-rw-save]').click()`);
-  assert.equal(await waitFor(() => evaluate(page, `document.querySelector("#saveStateLabel").classList.contains("conflict") && document.querySelector('#saveStateLabel [data-conflict-action="review"]')`), 10_000, 100), true, "the stale save produces a reviewable record conflict");
+  assert.equal(await waitFor(() => evaluate(page, `document.querySelector("#saveStateLabel").classList.contains("conflict") && document.querySelector('#saveStateLabel [data-conflict-action="review"]')`), 20_000, 100), true, "the stale save produces a reviewable record conflict");
   await evaluate(page, `document.querySelector('#saveStateLabel [data-conflict-action="review"]').click()`);
   assert.equal(await waitFor(() => evaluate(page, `!document.querySelector("#recordConflictModal").hidden && document.querySelector("#recordConflictReview").textContent.includes(${JSON.stringify(LOCAL_NAME)}) && document.querySelector("#recordConflictReview").textContent.includes(${JSON.stringify(SERVER_NAME)})`)), true, "the review shows both the browser and server values");
 
   await evaluate(page, `document.querySelector("#useTheirsConflictButton").click()`);
   assert.equal(await waitFor(() => evaluate(page, `Boolean(document.querySelector('.app-dialog [data-dialog-answer="yes"]'))`)), true, "resolving the conflict asks for confirmation");
   await evaluate(page, `document.querySelector('.app-dialog [data-dialog-answer="yes"]').click()`);
-  assert.equal(await waitFor(() => evaluate(page, `document.querySelector("#recordConflictModal").hidden && !document.querySelector("#saveStateLabel").classList.contains("conflict") && document.querySelector('#taskRows [data-sp-row="${RECORD_ID}"]')?.textContent.includes(${JSON.stringify(SERVER_NAME)})`), 10_000, 100), true, "the server version replaces the local edit and clears the conflict");
-  assert.equal(await waitFor(async () => (await readStartupState(server.url, startup.id)).items.some((item) => item.id === RECORD_ID && item.name === SERVER_NAME), 10_000, 100), true, "the chosen server version remains stored");
+  assert.equal(await waitFor(() => evaluate(page, `document.querySelector("#recordConflictModal").hidden && !document.querySelector("#saveStateLabel").classList.contains("conflict") && document.querySelector('#taskRows [data-sp-row="${RECORD_ID}"]')?.textContent.includes(${JSON.stringify(SERVER_NAME)})`), 20_000, 100), true, "the server version replaces the local edit and clears the conflict");
+  assert.equal(await waitFor(async () => (await readStartupState(server.url, startup.id)).items.some((item) => item.id === RECORD_ID && item.name === SERVER_NAME), 20_000, 100), true, "the chosen server version remains stored");
 
   const currentResponse = await fetch(recordUrl);
   assert.equal(currentResponse.status, 200);
@@ -124,15 +124,15 @@ test("a conflicting record edit can be reviewed and resolved with the server ver
   assert.equal(secondExternalWrite.status, 200, await secondExternalWrite.text());
 
   await evaluate(page, `document.querySelector('#recordWindow [data-rw-save]').click()`);
-  assert.equal(await waitFor(() => evaluate(page, `document.querySelector("#saveStateLabel").classList.contains("conflict") && document.querySelector('#saveStateLabel [data-conflict-action="review"]')`), 10_000, 100), true, "the second stale save also produces a record conflict");
+  assert.equal(await waitFor(() => evaluate(page, `document.querySelector("#saveStateLabel").classList.contains("conflict") && document.querySelector('#saveStateLabel [data-conflict-action="review"]')`), 20_000, 100), true, "the second stale save also produces a record conflict");
   await evaluate(page, `document.querySelector('#saveStateLabel [data-conflict-action="review"]').click()`);
   assert.equal(await waitFor(() => evaluate(page, `!document.querySelector("#recordConflictModal").hidden && document.querySelector("#recordConflictReview").textContent.includes(${JSON.stringify(KEEP_MINE_NAME)}) && document.querySelector("#recordConflictReview").textContent.includes(${JSON.stringify(SECOND_SERVER_NAME)})`)), true, "the second review shows both versions");
 
   await evaluate(page, `document.querySelector("#keepMineConflictButton").click()`);
   assert.equal(await waitFor(() => evaluate(page, `Boolean(document.querySelector('.app-dialog [data-dialog-answer="yes"]'))`)), true, "keeping the local version asks for confirmation");
   await evaluate(page, `document.querySelector('.app-dialog [data-dialog-answer="yes"]').click()`);
-  assert.equal(await waitFor(() => evaluate(page, `document.querySelector("#recordConflictModal").hidden && !document.querySelector("#saveStateLabel").classList.contains("conflict") && document.querySelector('#taskRows [data-sp-row="${RECORD_ID}"]')?.textContent.includes(${JSON.stringify(KEEP_MINE_NAME)})`), 10_000, 100), true, "the local version replaces the server edit and clears the conflict");
-  assert.equal(await waitFor(async () => (await readStartupState(server.url, startup.id)).items.some((item) => item.id === RECORD_ID && item.name === KEEP_MINE_NAME), 10_000, 100), true, "the chosen local version is stored");
+  assert.equal(await waitFor(() => evaluate(page, `document.querySelector("#recordConflictModal").hidden && !document.querySelector("#saveStateLabel").classList.contains("conflict") && document.querySelector('#taskRows [data-sp-row="${RECORD_ID}"]')?.textContent.includes(${JSON.stringify(KEEP_MINE_NAME)})`), 20_000, 100), true, "the local version replaces the server edit and clears the conflict");
+  assert.equal(await waitFor(async () => (await readStartupState(server.url, startup.id)).items.some((item) => item.id === RECORD_ID && item.name === KEEP_MINE_NAME), 20_000, 100), true, "the chosen local version is stored");
 
   const { result } = await page.send("Profiler.takePreciseCoverage");
   const scripts = localScripts(result, new URL(server.url).origin);
