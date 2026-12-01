@@ -2,6 +2,12 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.2] - 2026-12-01
+
+### Fixed
+- The offline and conflict browser tests now wait for the reloaded page and check the review, the list and the server separately.
+- macOS and Windows run test files one at a time, so Chromium tests do not compete for the runner.
+
 ## [1.3.1] - 2026-12-01
 
 ### Fixed

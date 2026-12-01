@@ -98,7 +98,8 @@ test("a conflicting record edit can be reviewed and resolved with the server ver
   await evaluate(page, `document.querySelector("#useTheirsConflictButton").click()`);
   assert.equal(await waitFor(() => evaluate(page, `Boolean(document.querySelector('.app-dialog [data-dialog-answer="yes"]'))`)), true, "resolving the conflict asks for confirmation");
   await evaluate(page, `document.querySelector('.app-dialog [data-dialog-answer="yes"]').click()`);
-  assert.equal(await waitFor(() => evaluate(page, `document.querySelector("#recordConflictModal").hidden && !document.querySelector("#saveStateLabel").classList.contains("conflict") && document.querySelector('#taskRows [data-sp-row="${RECORD_ID}"]')?.textContent.includes(${JSON.stringify(SERVER_NAME)})`), 20_000, 100), true, "the server version replaces the local edit and clears the conflict");
+  assert.equal(await waitFor(() => evaluate(page, `document.querySelector("#recordConflictModal").hidden && !document.querySelector("#saveStateLabel").classList.contains("conflict")`), 30_000, 100), true, "using the server version closes the review and clears the conflict");
+  assert.equal(await waitFor(() => evaluate(page, `document.querySelector('#taskRows [data-sp-row="${RECORD_ID}"]')?.textContent.includes(${JSON.stringify(SERVER_NAME)})`), 30_000, 100), true, "the server version replaces the local edit in the list");
   assert.equal(await waitFor(async () => (await readStartupState(server.url, startup.id)).items.some((item) => item.id === RECORD_ID && item.name === SERVER_NAME), 20_000, 100), true, "the chosen server version remains stored");
 
   const currentResponse = await fetch(recordUrl);
@@ -131,7 +132,8 @@ test("a conflicting record edit can be reviewed and resolved with the server ver
   await evaluate(page, `document.querySelector("#keepMineConflictButton").click()`);
   assert.equal(await waitFor(() => evaluate(page, `Boolean(document.querySelector('.app-dialog [data-dialog-answer="yes"]'))`)), true, "keeping the local version asks for confirmation");
   await evaluate(page, `document.querySelector('.app-dialog [data-dialog-answer="yes"]').click()`);
-  assert.equal(await waitFor(() => evaluate(page, `document.querySelector("#recordConflictModal").hidden && !document.querySelector("#saveStateLabel").classList.contains("conflict") && document.querySelector('#taskRows [data-sp-row="${RECORD_ID}"]')?.textContent.includes(${JSON.stringify(KEEP_MINE_NAME)})`), 20_000, 100), true, "the local version replaces the server edit and clears the conflict");
+  assert.equal(await waitFor(() => evaluate(page, `document.querySelector("#recordConflictModal").hidden && !document.querySelector("#saveStateLabel").classList.contains("conflict")`), 30_000, 100), true, "keeping the local version closes the review and clears the conflict");
+  assert.equal(await waitFor(() => evaluate(page, `document.querySelector('#taskRows [data-sp-row="${RECORD_ID}"]')?.textContent.includes(${JSON.stringify(KEEP_MINE_NAME)})`), 30_000, 100), true, "the local version replaces the server edit in the list");
   assert.equal(await waitFor(async () => (await readStartupState(server.url, startup.id)).items.some((item) => item.id === RECORD_ID && item.name === KEEP_MINE_NAME), 20_000, 100), true, "the chosen local version is stored");
 
   const { result } = await page.send("Profiler.takePreciseCoverage");

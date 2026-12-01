@@ -44,8 +44,9 @@ test("an offline edit survives reload and syncs when the server returns", { skip
   })()`)), true, "a clean copy reaches IndexedDB");
 
   const offlineScript = await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const original = window.fetch; window.fetch = (input, options) => String(input).includes(${JSON.stringify(`/api/s/${startup.id}/state`)}) ? Promise.reject(new TypeError("offline")) : original(input, options); })();` });
+  await evaluate(page, "window.__startupTrackerReloadMarker = true");
   await page.send("Page.reload");
-  assert.equal(await waitFor(() => evaluate(page, `Boolean(window.StartupTrackerPage && document.querySelector('[data-app-tab="pipeline"]'))`), 15_000), true);
+  assert.equal(await waitFor(() => evaluate(page, `window.__startupTrackerReloadMarker !== true && Boolean(window.StartupTrackerPage && document.querySelector('[data-app-tab="pipeline"]'))`), 20_000), true, "the reloaded page replaces the old context");
   await evaluate(page, `document.querySelector('[data-app-tab="pipeline"]').click()`);
   assert.equal(await waitFor(() => evaluate(page, `document.querySelector('#taskRows [data-sp-row="${targetId}"]')?.textContent.includes("Original")`)), true, "the record opens from the cache offline");
   await evaluate(page, `document.querySelector('#taskRows [data-sp-open="${targetId}"]').click()`);
@@ -56,7 +57,9 @@ test("an offline edit survives reload and syncs when the server returns", { skip
   const offlineCoverage = await page.send("Profiler.takePreciseCoverage");
 
   await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: offlineScript.identifier });
+  await evaluate(page, "window.__startupTrackerReloadMarker = true");
   await page.send("Page.reload");
+  assert.equal(await waitFor(() => evaluate(page, `window.__startupTrackerReloadMarker !== true`), 20_000), true, "the online page replaces the offline context");
   assert.equal(await waitFor(async () => {
     const data = await (await fetch(new URL(`api/s/${startup.id}/state`, server.url))).json();
     return data.state?.items?.some((item) => item.id === targetId && item.name === "Offline edit");
