@@ -710,8 +710,8 @@ test("General backup sits above the startup backups, exports everything and rest
   assert.ok(general, "the General backup block is in Settings > Backups");
   assert.ok(create, "the startup backup controls are still there");
   assert.ok(all.indexOf(general) < all.indexOf(create), "General backup comes before the startup backups");
-  const exportLink = find(general, (node) => node.tagName === "a" && node.href === "/api/export?format=app");
-  assert.ok(exportLink, "the full backup is one zip download");
+  const exportButton = find(general, (node) => node.tagName === "button" && node.className.includes("primary-button"));
+  assert.ok(exportButton, "the full backup is one zip download button");
   assert.match(general.textContent, /settings\.backups\.generalWarning/);
   const columns = find(general, (node) => node.className.includes("settings-general-columns"));
   const exportSide = find(columns, (node) => node.className.includes("settings-general-export"));

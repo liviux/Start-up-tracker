@@ -117,6 +117,17 @@
     return scope === "general" ? kind === "appBackup" || kind === "database" : kind === "export";
   }
 
+  // The Contents-Disposition file name a download should use.
+  function exportFileName(disposition, fallback = "startup-tracker-backup.zip") {
+    const match = String(disposition || "").match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+    if (!match) return fallback;
+    try {
+      return decodeURIComponent(match[1]);
+    } catch {
+      return match[1];
+    }
+  }
+
   // The Content-Type POST /api/import expects for a chosen file.
   function importContentType(fileName, type = "") {
     const name = String(fileName || "").toLowerCase();
@@ -381,6 +392,7 @@
     importChoices,
     importAllowed,
     importContentType,
+    exportFileName,
     countsList,
     changedSections,
     restorableRecords,
@@ -1923,17 +1935,82 @@
   }
 
   function renderGeneralBackup(actions) {
-    const exportLink = el("a", { className: "primary-button", href: Api.urls.appBackup, download: "" }, [
+    const status = el("p", { className: "settings-hint settings-export-status", role: "status", "aria-live": "polite" });
+    const progress = el("progress", {
+      className: "settings-export-progress",
+      max: 100,
+      value: 0,
+      hidden: true,
+      "aria-label": t("settings.backups.exportProgressLabel"),
+    });
+    const exportButton = el("button", { type: "button", className: "primary-button" }, [
       icon("download"),
       el("span", { text: t("settings.backups.generalExport") }),
     ]);
+
+    async function exportAppBackup() {
+      if (exportButton.disabled) return;
+      exportButton.disabled = true;
+      exportButton.setAttribute("aria-busy", "true");
+      progress.hidden = false;
+      progress.removeAttribute("value");
+      status.textContent = t("settings.backups.exportPreparing");
+      try {
+        await page()?.prepareToLeave?.();
+        const response = await root.fetch(Api.urls.appBackup, { cache: "no-store" });
+        if (!response.ok) throw new Error(`${response.status} ${response.statusText || ""}`.trim());
+        const total = Number(response.headers?.get?.("Content-Length")) || 0;
+        const contentType = response.headers?.get?.("Content-Type") || "application/zip";
+        let blob;
+        if (response.body?.getReader && root.Blob) {
+          const reader = response.body.getReader();
+          const chunks = [];
+          let received = 0;
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            chunks.push(value);
+            received += value.length;
+            if (total > 0) {
+              const percent = Math.min(99, Math.round((received / total) * 100));
+              progress.value = percent;
+              status.textContent = t("settings.backups.exportProgress", { percent });
+            }
+          }
+          blob = new root.Blob(chunks, { type: contentType });
+        } else {
+          blob = await response.blob();
+        }
+        progress.value = 100;
+        const url = root.URL.createObjectURL(blob);
+        const link = root.document.createElement("a");
+        link.href = url;
+        link.download = exportFileName(response.headers?.get?.("Content-Disposition"));
+        link.rel = "noopener";
+        root.document.body.append(link);
+        link.click();
+        link.remove();
+        root.setTimeout?.(() => root.URL.revokeObjectURL(url), 60_000);
+        status.textContent = t("settings.backups.exportDone");
+      } catch (error) {
+        progress.hidden = true;
+        status.textContent = t("settings.backups.exportFailed", { error: errorText(error) });
+      } finally {
+        exportButton.disabled = false;
+        exportButton.removeAttribute("aria-busy");
+      }
+    }
+
+    exportButton.addEventListener("click", exportAppBackup);
     return el("div", { className: "settings-block settings-general-backup" }, [
       el("h4", { text: t("settings.backups.generalTitle") }),
       el("p", { className: "settings-hint", text: t("settings.backups.generalHint") }),
       el("div", { className: "settings-general-columns" }, [
         el("section", { className: "settings-general-export" }, [
           el("h5", { text: t("settings.backups.exportTitle") }),
-          el("div", { className: "settings-row-actions" }, [exportLink]),
+          el("div", { className: "settings-row-actions" }, [exportButton]),
+          progress,
+          status,
           el("p", { className: "settings-hint", text: t("settings.backups.generalWarning") }),
         ]),
         renderImport(actions, { scope: "general", embedded: true }),

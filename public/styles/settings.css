@@ -259,6 +259,9 @@
 .settings-general-import { display: grid; gap: 10px; min-width: 0; }
 .settings-general-columns h5 { margin: 0; font-size: 14px; font-weight: 700; }
 .settings-general-import { padding-left: 18px; border-left: 1px solid var(--border); }
+.settings-export-progress { width: 100%; height: 9px; accent-color: var(--accent); }
+.settings-export-progress[hidden] { display: none; }
+.settings-export-status { min-height: 18px; }
 .settings-backup-list,
 .settings-bin-list,
 .settings-compare-records,

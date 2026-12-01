@@ -261,6 +261,8 @@ test("an import offers what its file allows and sends the right type", () => {
   assert.equal(Panel.importContentType("ACME.JSON"), "application/json");
   assert.equal(Panel.importContentType("tracker.sqlite"), "application/octet-stream");
   assert.equal(Panel.importContentType("noext", "application/zip"), "application/zip");
+  assert.equal(Panel.exportFileName('attachment; filename="startup-tracker-backup-20261201-101010.zip"'), "startup-tracker-backup-20261201-101010.zip");
+  assert.equal(Panel.exportFileName(""), "startup-tracker-backup.zip");
 });
 
 test("after an import the page reloads or opens the new startup", async () => {

@@ -58,7 +58,7 @@ test("Settings creates, compares and verifies a pinned backup in Chromium", { sk
   await evaluate(page, `document.querySelector('[data-settings-section="backups"]').click()`);
   assert.equal(await waitFor(() => evaluate(page, `document.querySelector("#settingsContent .settings-backup-create") !== null`)), true, "the Backups section loads");
   assert.equal(await evaluate(page, `document.querySelector("#settingsContent .settings-general-backup") !== null`), true, "General backup is on the page");
-  assert.equal(await evaluate(page, `document.querySelector("#settingsContent .settings-general-backup a")?.getAttribute("href") === "/api/export?format=app"`), true, "the full backup downloads as one zip");
+  assert.equal(await evaluate(page, `document.querySelector("#settingsContent .settings-general-export button.primary-button") !== null`), true, "the full backup is one zip download button");
   assert.equal(await evaluate(page, `(() => {
     const blocks = [...document.querySelectorAll("#settingsContent .settings-block")];
     const general = document.querySelector("#settingsContent .settings-general-backup");
@@ -74,6 +74,15 @@ test("Settings creates, compares and verifies a pinned backup in Chromium", { sk
     const right = importAction.getBoundingClientRect();
     return Math.abs(left.top - right.top) <= 1 && left.left < right.left;
   })()`), true, "export and restore sit on the same line, one left and one right");
+
+  const downloadDir = path.join(server.home, "downloads");
+  fs.mkdirSync(downloadDir, { recursive: true });
+  await page.send("Page.setDownloadBehavior", { behavior: "allow", downloadPath: downloadDir });
+  await evaluate(page, `document.querySelector("#settingsContent .settings-general-export button.primary-button").click()`);
+  assert.equal(await waitFor(() => evaluate(page, `document.querySelector("#settingsContent .settings-export-status")?.textContent.includes("Backup downloaded")`), 30_000, 100), true, "the export reports when the backup is ready");
+  assert.equal(await waitFor(() => fs.readdirSync(downloadDir).some((name) => name.endsWith(".zip")), 30_000, 100), true, "the general backup file reaches the download folder");
+  const downloaded = fs.readdirSync(downloadDir).find((name) => name.endsWith(".zip"));
+  assert.equal(fs.readFileSync(path.join(downloadDir, downloaded)).subarray(0, 2).toString("binary"), "PK", "the downloaded file is a zip");
 
   await evaluate(page, `(() => {
     const form = document.querySelector("#settingsContent .settings-backup-create");
