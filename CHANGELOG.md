@@ -2,6 +2,18 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-12-02
+
+### Changed
+- Returning to Marketing, Programs, Funding, Media, Feedback or Research reuses the list when its records are unchanged.
+- The calendar looks up daily counts by date, making it quicker to move between months across startups.
+- Search across startups reuses searchable text between keystrokes. Record history loads detailed changes when you expand a revision.
+- The app loads its styles in one request. Settings counts records without loading them all, and the agent badge no longer loads past runs.
+- Backup exports skip redundant compression for photos, videos and other compressed files.
+
+### Fixed
+- Backups detect more edits to media files that keep their original size and modification time. Imports and restores reject symbolic links in the destination path.
+
 ## [1.3.8] - 2026-12-01
 
 ### Fixed

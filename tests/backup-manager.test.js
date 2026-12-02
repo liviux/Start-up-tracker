@@ -162,6 +162,9 @@ test("a same-size media edit with restored mtime gets a fresh backup hash", asyn
   try {
     const file = path.join(env.mediaDir, SID, "same.bin");
     fs.writeFileSync(file, "first");
+    // A whole second survives the timestamp precision of every supported filesystem.
+    const timestamp = Math.floor(Date.now() / 1000);
+    fs.utimesSync(file, timestamp, timestamp);
     const first = env.manager.create({ kind: "pinned" });
     const before = fs.statSync(file);
     await new Promise((resolve) => setTimeout(resolve, 20));
