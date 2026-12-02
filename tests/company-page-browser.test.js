@@ -8,6 +8,7 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 const Company = require("../public/js/company-model.js");
+const CompanyPage = require("../public/js/company-page.js");
 const Recurrence = require("../public/js/company-recurrence.js");
 
 const sourceFile = path.resolve(__dirname, "..", "public", "js", "company-page.js");
@@ -519,6 +520,7 @@ test("expenses validate, update the monthly budget, link files and respect delet
   assert.equal(created.paid, true);
   assert.match(app.container.innerHTML, /company-budget is-over/);
   assert.match(app.container.innerHTML, /company\.expenses\.over/);
+  assert.ok(app.container.innerHTML.includes(CompanyPage.money(250, "RON", "en")), "the saved expense row formats the amount in its currency");
 
   await app.page.show("expense", created.id);
   assert.equal(app.links.at(-1).kind, "expense");

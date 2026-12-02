@@ -125,15 +125,23 @@
     return { rule: "manual" };
   }
 
+  const moneyFormatters = new Map();
+
   // The amount in a currency, for the budget badge and the expense list.
   function money(amount, currency, locale) {
     const value = Number(amount) || 0;
     if (!/^[A-Z]{3}$/.test(currency || "")) return value.toLocaleString(locale, { maximumFractionDigits: 2 });
+    const key = `${locale}|${currency}`;
+    let formatter = moneyFormatters.get(key);
+    if (formatter) return formatter.format(value);
     try {
-      return value.toLocaleString(locale, { style: "currency", currency, maximumFractionDigits: 2 });
+      formatter = new Intl.NumberFormat(locale, { style: "currency", currency, maximumFractionDigits: 2 });
     } catch {
       return `${value} ${currency}`;
     }
+    if (moneyFormatters.size >= 64) moneyFormatters.clear();
+    moneyFormatters.set(key, formatter);
+    return formatter.format(value);
   }
 
   // The template's profile fields grouped as the template orders them.

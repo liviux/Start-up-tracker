@@ -79,6 +79,14 @@ test("the feedback page creates, edits and saves evidence in Chromium", { skip: 
   const title = "Setup link expires too soon";
   assert.equal(await waitFor(() => evaluate(page, `document.querySelector('#feedbackList .feedback-card strong')?.textContent === ${JSON.stringify(title)}`)), true, "the new feedback appears in the list");
   assert.equal(await waitFor(() => evaluate(page, `!document.querySelector('.manager-layout[data-extra-form="feedback"]').classList.contains("is-form-open")`)), true, "saving closes the add form");
+  assert.equal(await evaluate(page, `(() => {
+    const select = name => document.querySelector('[data-extra-tab="' + name + '"]').click();
+    select("feedback");
+    const row = document.querySelector("#feedbackList .feedback-card");
+    select("research");
+    select("feedback");
+    return row && row === document.querySelector("#feedbackList .feedback-card");
+  })()`), true, "returning to unchanged feedback keeps the rendered row");
   const feedbackId = await evaluate(page, `document.querySelector('#feedbackList [data-feedback-id]')?.dataset.feedbackId`);
   assert.ok(feedbackId, "the created feedback has an id");
 
@@ -101,6 +109,11 @@ test("the feedback page creates, edits and saves evidence in Chromium", { skip: 
     audience: "Early access users",
     status: "reviewing",
   }, "feedback creation keeps the submitted classification before its first edit");
+  assert.deepEqual(await evaluate(page, `[
+    document.querySelector("#feedbackTotalCount")?.textContent,
+    document.querySelector("#feedbackNeedsReviewCount")?.textContent,
+    document.querySelector("#feedbackBlockerCount")?.textContent,
+  ]`), ["1", "1", "1"], "the feedback summary counts the new review and blocker in one pass");
 
   await evaluate(page, `document.querySelector('#feedbackList [data-feedback-action="edit"][data-id="${feedbackId}"]').click()`);
   assert.equal(await waitFor(() => evaluate(page, `document.querySelector('#feedbackList [data-feedback-id="${feedbackId}"] [data-feedback-field="description"]')?.value.includes("invitation link had expired")`)), true, "the evidence editor opens with the saved description");
@@ -122,6 +135,7 @@ test("the feedback page creates, edits and saves evidence in Chromium", { skip: 
     const card = document.querySelector('#feedbackList [data-feedback-id="${feedbackId}"]');
     return card?.querySelector(".manager-card-header strong")?.textContent === ${JSON.stringify(editedTitle)} && card?.querySelector(".status-badge")?.dataset.status === "acted" && card?.textContent.includes("Shorten invitation lifetime and notify users.");
   })()`)), true, "the edited title, status and next action render in the list");
+  assert.equal(await waitFor(() => evaluate(page, `document.querySelector("#feedbackNeedsReviewCount")?.textContent === "0"`)), true, "changing the status updates the review summary");
 
   assert.equal(await waitFor(async () => {
     const item = await readSavedFeedback();

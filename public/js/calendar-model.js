@@ -144,6 +144,75 @@
     return counts;
   }
 
+  // A calendar view reuses the same events for many day cells. Keep the
+  // exact-date events and cumulative counts by date/filter signature so the
+  // month grid does not rescan every event for every cell.
+  function indexEvents(events) {
+    const eventsByDate = new Map();
+    const signatureCounts = new Map();
+    for (const event of events) {
+      if (!event?.date) continue;
+      let day = eventsByDate.get(event.date);
+      if (!day) eventsByDate.set(event.date, day = []);
+      day.push(event);
+
+      const key = JSON.stringify([event.section, event.kind, event.status]);
+      let signature = signatureCounts.get(key);
+      if (!signature) {
+        signature = { section: event.section, kind: event.kind, status: event.status, byDate: new Map() };
+        signatureCounts.set(key, signature);
+      }
+      signature.byDate.set(event.date, (signature.byDate.get(event.date) || 0) + 1);
+    }
+    const signatures = [...signatureCounts.values()].map((signature) => {
+      const dates = [...signature.byDate.keys()].sort();
+      let total = 0;
+      return {
+        section: signature.section,
+        kind: signature.kind,
+        status: signature.status,
+        byDate: signature.byDate,
+        dates,
+        throughDate: dates.map((date) => (total += signature.byDate.get(date))),
+      };
+    });
+    return { eventsByDate, signatures };
+  }
+
+  function eventsOnDate(index, date) {
+    return index.eventsByDate.get(date) || [];
+  }
+
+  // Event and status-group counts for a day, optionally including every
+  // earlier day. `matches` follows eventMatches: campaigns ignore kind and
+  // status filters, while all sections still follow their section toggle.
+  function countIndexedEvents(index, date, { mode = "on", matches = () => true, groupOf = (status) => status } = {}) {
+    const counts = { total: 0, bySection: new Map(), byStatusGroup: new Map() };
+    if (!date) return counts;
+    for (const signature of index.signatures) {
+      if (!matches(signature)) continue;
+      let count = signature.byDate.get(date) || 0;
+      if (mode === "by") {
+        let low = 0;
+        let high = signature.dates.length;
+        while (low < high) {
+          const middle = (low + high) >> 1;
+          if (signature.dates[middle] <= date) low = middle + 1;
+          else high = middle;
+        }
+        count = signature.throughDate[low - 1] || 0;
+      }
+      if (!count) continue;
+      counts.total += count;
+      counts.bySection.set(signature.section, (counts.bySection.get(signature.section) || 0) + count);
+      let groups = counts.byStatusGroup.get(signature.section);
+      if (!groups) counts.byStatusGroup.set(signature.section, groups = new Map());
+      const group = groupOf(signature.status);
+      groups.set(group, (groups.get(group) || 0) + count);
+    }
+    return counts;
+  }
+
   // The summary table: per section, items per status group, the item total
   // and the event count. One target with three dates is one item and three
   // events.
@@ -221,6 +290,9 @@
     inRange,
     countBySection,
     countByGroup,
+    indexEvents,
+    eventsOnDate,
+    countIndexedEvents,
     summarize,
     monthGrid,
   });

@@ -183,10 +183,14 @@
     }
   }
 
+  let timeZones;
   function timeZoneList() {
-    const zones = supportedValues("timeZone");
-    if (!zones.includes("UTC")) zones.push("UTC");
-    return zones.sort();
+    if (!timeZones) {
+      timeZones = supportedValues("timeZone");
+      if (!timeZones.includes("UTC")) timeZones.push("UTC");
+      timeZones.sort();
+    }
+    return [...timeZones];
   }
 
   function displayNames(locale, type) {
@@ -198,35 +202,46 @@
   }
 
   // ISO 4217 codes the runtime knows, with their names.
+  const CURRENCY_OPTIONS = new Map();
   function currencyOptions(locale) {
-    const names = displayNames(locale, "currency");
-    return supportedValues("currency")
-      .map((code) => ({ code, name: names?.of(code) || code }))
-      .sort((a, b) => a.code.localeCompare(b.code));
+    const key = locale || "en";
+    if (!CURRENCY_OPTIONS.has(key)) {
+      const names = displayNames(key, "currency");
+      CURRENCY_OPTIONS.set(key, supportedValues("currency")
+        .map((code) => ({ code, name: names?.of(code) || code }))
+        .sort((a, b) => a.code.localeCompare(b.code)));
+    }
+    return CURRENCY_OPTIONS.get(key).map((option) => ({ ...option }));
   }
 
   // Region codes that are not countries or territories.
   const NOT_COUNTRIES = new Set(["AC", "CP", "CQ", "DG", "EA", "EU", "EZ", "IC", "QO", "TA", "UN", "XA", "XB", "ZZ"]);
 
   // ISO 3166 country codes with names, from the runtime's own region names.
+  const COUNTRY_OPTIONS = new Map();
   function countryOptions(locale) {
-    const names = displayNames(locale, "region");
-    if (!names) return [];
-    const options = [];
-    for (let first = 65; first <= 90; first += 1) {
-      for (let second = 65; second <= 90; second += 1) {
-        const code = String.fromCharCode(first, second);
-        if (NOT_COUNTRIES.has(code)) continue;
-        let name;
-        try {
-          name = names.of(code);
-        } catch {
-          name = undefined;
+    const key = locale || "en";
+    if (!COUNTRY_OPTIONS.has(key)) {
+      const names = displayNames(key, "region");
+      const options = [];
+      if (names) {
+        for (let first = 65; first <= 90; first += 1) {
+          for (let second = 65; second <= 90; second += 1) {
+            const code = String.fromCharCode(first, second);
+            if (NOT_COUNTRIES.has(code)) continue;
+            let name;
+            try {
+              name = names.of(code);
+            } catch {
+              name = undefined;
+            }
+            if (name && name !== code) options.push({ code, name });
+          }
         }
-        if (name && name !== code) options.push({ code, name });
       }
+      COUNTRY_OPTIONS.set(key, options.sort((a, b) => a.name.localeCompare(b.name, key)));
     }
-    return options.sort((a, b) => a.name.localeCompare(b.name, locale || "en"));
+    return COUNTRY_OPTIONS.get(key).map((option) => ({ ...option }));
   }
 
   // What a finished restore or import means for this page.

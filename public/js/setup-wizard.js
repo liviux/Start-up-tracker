@@ -166,12 +166,14 @@
     const own = list.filter((template) => template.country === code);
     const rest = list.filter((template) => template.country !== code && template.id !== "generic");
     const groups = [];
-    const seen = new Set();
+    const byCountry = new Map();
     for (const template of [...own, ...rest]) {
-      const key = template.country || "";
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      const entries = list.filter((entry) => entry.country === key).sort((a, b) => String(a.nameEnglish).localeCompare(String(b.nameEnglish)));
+      if (!template.country) continue;
+      if (!byCountry.has(template.country)) byCountry.set(template.country, []);
+      byCountry.get(template.country).push(template);
+    }
+    for (const [key, entries] of byCountry) {
+      entries.sort((a, b) => String(a.nameEnglish).localeCompare(String(b.nameEnglish)));
       groups.push({ country: key, countryName: entries[0]?.countryName || key, templates: entries });
     }
     return { own, rest, groups, generic: list.find((template) => template.id === "generic") || null };
@@ -227,8 +229,8 @@
     return { state: body.state || {}, revisionMap: body.revisionMap || { sections: {}, records: {} } };
   }
 
-  async function writeSections(startupId, sections) {
-    const { revisionMap } = await readStartupState(startupId);
+  async function writeSections(startupId, sections, revisionMap) {
+    revisionMap ??= (await readStartupState(startupId)).revisionMap;
     const operations = Object.entries(sections).map(([section, value]) => ({ type: "replaceSection", section, value, baseRevision: Number(revisionMap.sections?.[section] || 0) }));
     await request(Api.startupApiUrl(startupId, "state/operations"), { method: "PATCH", body: { protocolVersion: 3, operations, origin: "ui", label: t("setup.saveLabel") } });
   }
@@ -251,7 +253,10 @@
   // onFinish(startupId), onClose() }.
   async function open(options = {}) {
     const mode = options.mode === "add" ? "add" : "full";
-    const saved = mode === "full" ? (await request(Api.urls.setup).catch(() => null))?.setup : null;
+    const setupInfo = mode === "full"
+      ? Object.hasOwn(options, "setupInfo") ? options.setupInfo : await request(Api.urls.setup).catch(() => null)
+      : null;
+    const saved = setupInfo?.setup;
     const startupId = options.startupId || (mode === "full" ? saved?.startupId || Api.startupId || "" : "");
     const ui = {
       mode,
@@ -377,7 +382,9 @@
         await Settings.load().catch(() => null);
         const current = Settings.get();
         const detected = Dates.defaultTimeZone();
-        const zones = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [detected];
+        const Panel = root.StartupTrackerSettingsPanel;
+        const zones = Panel?.timeZoneList ? Panel.timeZoneList() : typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [detected];
+        if (!zones.includes(detected)) zones.push(detected);
         const zone = h("input", { type: "search", list: "setupZones", value: current.timeZone || detected, required: true, spellcheck: "false", autocomplete: "off" });
         const zoneList = h("datalist", { id: "setupZones" }, zones.map((value) => h("option", { value })));
         const today = Dates.todayIn(current.timeZone || detected);
@@ -663,8 +670,8 @@
           body: [list, addToggle, addRow],
           save: async () => {
             if (!addRow.hidden && newUrl.value.trim()) add();
-            const { state: fresh } = await readStartupState(ui.startupId);
-            await writeSections(ui.startupId, { profile: { ...(fresh.profile || {}), links: LinkTypes.normalizeLinks(links) } });
+            const { state: fresh, revisionMap } = await readStartupState(ui.startupId);
+            await writeSections(ui.startupId, { profile: { ...(fresh.profile || {}), links: LinkTypes.normalizeLinks(links) } }, revisionMap);
           },
         };
       },
@@ -699,8 +706,8 @@
           intro: t("setup.context.intro"),
           body: [text, counter, tips?.privacyNote ? h("p", { className: "setup-hint", text: tips.privacyNote }) : null, h("div", { className: "setup-tips" }, tipButtons)],
           save: async () => {
-            const { state: fresh } = await readStartupState(ui.startupId);
-            await writeSections(ui.startupId, { profile: { ...(fresh.profile || {}), aiContext: text.value.trim() } });
+            const { state: fresh, revisionMap } = await readStartupState(ui.startupId);
+            await writeSections(ui.startupId, { profile: { ...(fresh.profile || {}), aiContext: text.value.trim() } }, revisionMap);
           },
         };
       },
@@ -800,6 +807,7 @@
         const search = h("input", { type: "search", placeholder: t("setup.track.search"), "aria-label": t("setup.track.search") });
         const counter = h("p", { className: "setup-counter", role: "status" });
         const treeHolder = h("div", { className: "setup-tree" });
+        const tree = sectionTree(nodes, section);
         const countText = () => {
           const { on, total } = countOn(ui.selection, nodes, section);
           counter.textContent = t("setup.track.counter", { on, total });
@@ -829,7 +837,7 @@
               kids.length ? h("ul", {}, kids) : null,
             ]);
           };
-          treeHolder.replaceChildren(h("ul", { className: "setup-tree-root" }, sectionTree(nodes, section).map(branch).filter(Boolean)));
+          treeHolder.replaceChildren(h("ul", { className: "setup-tree-root" }, tree.map(branch).filter(Boolean)));
           countText();
         };
         search.addEventListener("input", drawTree);
@@ -878,6 +886,7 @@
       } catch (error) {
         current = { title: t("setup.failedTitle"), intro: error.message, body: [] };
       }
+      if (!dialog.isConnected) return;
       draw();
       remember({ step, open: true });
     }
@@ -1011,7 +1020,7 @@
       badge.hidden = state.hidden;
       badge.onclick = () => open({ mode: "full" });
     }
-    if (state.autoOpen) open({ mode: "full" });
+    if (state.autoOpen) open({ mode: "full", setupInfo: info });
     return setup;
   }
 

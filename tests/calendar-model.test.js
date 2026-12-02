@@ -97,6 +97,43 @@ test("per-day counts per section and per status group", () => {
   assert.deepEqual(Calendar.countByGroup(events.filter((event) => event.section === "comp"), Statuses.groupOf), { unmapped: 1 });
 });
 
+test("indexed day and due-by counts match filtered event lists, including campaigns", () => {
+  const events = [
+    { id: "early", section: "mk", kind: "deadline", date: "2026-11-01", status: "published" },
+    { id: "action", section: "mk", kind: "next_action", date: "2026-11-03", status: "scheduled" },
+    { id: "deadline", section: "mk", kind: "deadline", date: "2026-11-03", status: "published" },
+    { id: "program", section: "po", kind: "deadline", date: "2026-11-03", status: "published" },
+    { id: "campaign", section: "campaign", kind: "campaign", date: "2026-11-02", status: "active" },
+    { id: "unmapped", section: "comp", kind: "company", date: "2026-11-03", status: "Legacy" },
+  ];
+  const index = Calendar.indexEvents(events);
+  const filters = {
+    sections: new Set(["mk", "campaign", "comp"]),
+    kinds: new Set(["deadline"]),
+    matchesStatus: (status) => status === "published",
+  };
+  const matches = (event) => Calendar.eventMatches(event, filters);
+
+  assert.deepEqual(Calendar.eventsOnDate(index, "2026-11-03").map((event) => event.id), ["action", "deadline", "program", "unmapped"]);
+  for (const mode of ["on", "by"]) {
+    const expected = events.filter((event) => (mode === "by" ? event.date <= "2026-11-03" : event.date === "2026-11-03") && matches(event));
+    const counts = Calendar.countIndexedEvents(index, "2026-11-03", { mode, matches, groupOf: Statuses.groupOf });
+    const bySection = new Map();
+    const byStatusGroup = new Map();
+    for (const event of expected) {
+      bySection.set(event.section, (bySection.get(event.section) || 0) + 1);
+      let groups = byStatusGroup.get(event.section);
+      if (!groups) byStatusGroup.set(event.section, groups = new Map());
+      const group = Statuses.groupOf(event.status);
+      groups.set(group, (groups.get(group) || 0) + 1);
+    }
+    assert.equal(counts.total, expected.length);
+    assert.deepEqual(counts.bySection, bySection);
+    assert.deepEqual(counts.byStatusGroup, byStatusGroup);
+  }
+  assert.equal(Calendar.countIndexedEvents(index, "", { mode: "by" }).total, 0);
+});
+
 test("the summary keeps items and events apart and follows the section toggles", () => {
   const events = [
     { section: "po", id: "p1", status: "submitted", date: "2026-11-02" },

@@ -38,6 +38,9 @@ test("round-trips state and applies record operations atomically", () => {
       unchanged: false,
     });
     assert.deepEqual(store.readState(SID).state, fixtureState());
+    assert.deepEqual(store.readStateData(SID), fixtureState());
+    assert.equal(store.scope(SID).countRecords(), 3);
+    assert.equal(store.countRecords("other-0001"), 0);
 
     const result = store.applyOperations(SID, [
       { type: "upsert", section: "items", id: "a", value: { id: "a", title: "Updated" } },

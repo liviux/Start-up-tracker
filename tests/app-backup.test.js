@@ -76,10 +76,12 @@ test("a general backup round-trips the database and media, and leaves unlisted f
     assert.equal(fs.readFileSync(path.join(restoredMedia, startup.id, "deck.txt"), "utf8"), "the deck");
     assert.equal(fs.readFileSync(path.join(restoredMedia, startup.id, "keep.txt"), "utf8"), "not in the archive");
     assert.deepEqual(appBackup.writeMediaTree(restoredMedia, parsed.media), { written: 0, bytes: 0 }, "the same file is not written again");
+    assert.deepEqual(fs.readdirSync(path.join(restoredMedia, startup.id)).sort(), ["deck.txt", "keep.txt"]);
 
     const restoredSecrets = path.join(folder, "restored-secrets");
     assert.deepEqual(appBackup.writeSecrets(restoredSecrets, parsed.secrets), { written: true });
     assert.equal(fs.readFileSync(path.join(restoredSecrets, "agent-env.json"), "utf8"), '{"alpha":{"KEY":"value"}}\n');
+    assert.deepEqual(fs.readdirSync(restoredSecrets), ["agent-env.json"]);
     assert.deepEqual(appBackup.writeSecrets(restoredSecrets, parsed.secrets), { written: false });
     assert.deepEqual(appBackup.writeSecrets(restoredSecrets, null), { written: false });
   } finally {

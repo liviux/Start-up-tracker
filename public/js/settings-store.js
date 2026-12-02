@@ -139,8 +139,13 @@
     return get();
   }
 
-  function get() {
+  function get(key) {
     if (!current) current = readCache();
+    if (key !== undefined) {
+      if (!Object.hasOwn(current, key)) return undefined;
+      const value = current[key];
+      return isPlainObject(value) ? clone(value) : value;
+    }
     return clone(current);
   }
 

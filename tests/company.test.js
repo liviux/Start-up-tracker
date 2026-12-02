@@ -5,6 +5,7 @@
 // and the server's handling of sensitive values.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 const Company = require("../public/js/company-model.js");
@@ -19,6 +20,17 @@ const DIR = path.join(__dirname, "..", "content", "company-templates");
 const SHIPPED = fs.readdirSync(DIR).filter((name) => name.endsWith(".json") && name !== "index.json" && name !== "generic.json").map((name) => name.slice(0, -5)).sort();
 const read = (id) => JSON.parse(fs.readFileSync(path.join(DIR, `${id}.json`), "utf8"));
 const isDone = (status) => ["completed", "not_pursuing"].includes(status);
+
+test("a single template loads and validates without reading the catalogue", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tracker-one-template-"));
+  t.after(() => { templates.resetCache(); fs.rmSync(dir, { recursive: true, force: true }); });
+  fs.copyFileSync(path.join(DIR, "generic.json"), path.join(dir, "generic.json"));
+  fs.writeFileSync(path.join(dir, "index.json"), "incomplete catalogue");
+  fs.writeFileSync(path.join(dir, "broken.json"), "{}");
+  assert.deepEqual(templates.getTemplate("generic", dir), read("generic"));
+  assert.equal(templates.getTemplate("broken", dir), null);
+  assert.equal(templates.getTemplate("missing", dir), null);
+});
 
 test("every shipped template passes the schema and is listed", () => {
   templates.resetCache();

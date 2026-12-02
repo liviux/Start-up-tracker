@@ -209,6 +209,7 @@
     agentTokens: (startupId) => withQuery("/api/agent-tokens", { startupId: startupId ? requireStartupId(startupId) : "" }),
     agentTokenRevoke: (tokenId) => `/api/agent-tokens/${encodeUuid(tokenId)}/revoke`,
     agentRuns: (startupId) => withQuery("/api/agent-runs", { startupId: startupId ? requireStartupId(startupId) : "" }),
+    agentRunCounts: "/api/agent-runs?countsOnly=1",
     agentRunsStopAll: "/api/agent-runs/stop-all",
     agentRun: (runId) => `/api/agent-runs/${encodeRunId(runId)}`,
     agentRunEvents: (runId, after = 0) => withQuery(`/api/agent-runs/${encodeRunId(runId)}/events`, { after: after > 0 ? after : "" }),

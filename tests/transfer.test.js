@@ -57,6 +57,31 @@ test("a zip export imports as a new startup with the same records and media", ()
   }
 });
 
+test("a startup import refuses a linked media parent and keeps transfer errors", (t) => {
+  const env = setup();
+  try {
+    const target = startups.createStartup(env.store, { name: "Target" });
+    const outside = path.join(env.root, "outside");
+    fs.mkdirSync(outside);
+    try {
+      fs.symlinkSync(outside, path.join(env.mediaDir, target.id), "dir");
+    } catch {
+      t.skip("this system does not allow directory symlinks");
+      return;
+    }
+
+    const exported = exportData(env.store, { startupIds: [env.source.id], mediaDir: env.mediaDir });
+    const imported = readImport(exported.data);
+    assert.throws(
+      () => applyImport(env.store, imported, { mode: "replace", targetStartupId: target.id, mediaDir: env.mediaDir }),
+      (error) => error.name === "TransferError" && error.code === "symlink" && error.statusCode === 403,
+    );
+    assert.equal(fs.existsSync(path.join(outside, "deck.pdf")), false);
+  } finally {
+    env.cleanup();
+  }
+});
+
 test("a JSON export round-trips without media and can replace a startup", () => {
   const env = setup();
   try {

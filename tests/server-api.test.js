@@ -269,6 +269,18 @@ test("serveStatic blocks path traversal attempts and serves valid static files",
   try {
     const validRes = await browserFetch(`${server.url}index.html`);
     assert.equal(validRes.status, 200);
+    const stylesheetPath = (await validRes.text()).match(/href="(\/styles\.css\?v=[a-f0-9]{12})"/)?.[1];
+    assert.ok(stylesheetPath, "the HTML versions the expanded stylesheet");
+    const stylesheetUrl = new URL(stylesheetPath, server.url);
+    const stylesheet = await browserFetch(stylesheetUrl, { headers: { "Accept-Encoding": "br" } });
+    assert.equal(stylesheet.status, 200);
+    assert.equal(stylesheet.headers.get("content-encoding"), "br");
+    assert.match(stylesheet.headers.get("cache-control"), /immutable/);
+    const stylesheetBody = await stylesheet.text();
+    assert.doesNotMatch(stylesheetBody, /^\s*@import\s/m);
+    assert.match(stylesheetBody, /\.app-shell/);
+    const unchangedStylesheet = await browserFetch(stylesheetUrl, { headers: { "If-None-Match": stylesheet.headers.get("etag") } });
+    assert.equal(unchangedStylesheet.status, 304, "the bundled response revalidates as one resource");
 
     const traversalRes1 = await browserFetch(`${server.url}..%2fpackage.json`);
     assert.equal(traversalRes1.status, 400);

@@ -25,6 +25,16 @@ test("browser cache keeps revision locks and isolates dirty tab state", () => {
   assert.match(source, /state\.lastServerRevision && serverRevisionMap/);
 });
 
+test("an unchanged state response does not rewrite the IndexedDB cache", () => {
+  for (const name of ["loadStateFromServer", "handleWindowFocus"]) {
+    const body = source.match(new RegExp(`async function ${name}\\([^\\n]*\\) \\{([\\s\\S]*?)\\n  \\}`))?.[1];
+    const notModified = body?.match(/if \(response\.status === 304\) \{([\s\S]*?)\n      \}/)?.[1];
+    assert.ok(notModified, `${name} handles a 304 response`);
+    assert.match(notModified, /X-State-Revision/);
+    assert.doesNotMatch(notModified, /cacheCurrentState|saveStateToLocalCache/);
+  }
+});
+
 test("every request and every cache name comes from js/api.js for this page's startup", () => {
   // No route is spelled out in app.js: the startup prefix lives in one place.
   assert.doesNotMatch(source, /["'`]\/api\//);
@@ -214,9 +224,27 @@ test("definition collections use their live standalone arrays during conflict re
 });
 
 test("a collection the startup does not have diffs as empty instead of stopping saves", () => {
-  // Startups made after the category library have no "categories" list; the
-  // record diff must treat it as empty, or every save throws and waits.
-  assert.match(source, /new Map\(\(trackerState\[section\] \|\| \[\]\)\.map/);
+  const snapshot = source.match(/function buildPatchSnapshot\(trackerState\) \{[\s\S]*?\n  \}/)?.[0];
+  const diff = source.match(/function buildIncrementalOperations\(trackerState\) \{[\s\S]*?\n  \}/)?.[0];
+  const collections = source.match(/const PATCHABLE_RECORD_COLLECTIONS = \[[\s\S]*?\n  \];/)?.[0];
+  assert.ok(snapshot && diff && collections);
+
+  const vm = require("node:vm");
+  const sandbox = {
+    t: (key) => key,
+    blockedRecordIds: () => new Set(),
+    hasBlockedSectionOperation: () => false,
+    getRecordBaseRevision: () => 0,
+    getSectionBaseRevision: () => 0,
+  };
+  vm.runInNewContext(`${collections}; ${snapshot}; let acknowledgedPatchSnapshot = buildPatchSnapshot({}); ${diff}; this.diff = buildIncrementalOperations;`, sandbox);
+
+  // A startup created before a collection was introduced has no server-side
+  // "items" list yet. Treat it as empty so a new item can still be saved.
+  const operations = JSON.parse(JSON.stringify(sandbox.diff({ items: [{ id: "new-item", name: "New item" }] })));
+  assert.deepEqual(operations.map(({ type, section, id, baseRevision }) => ({ type, section, id, baseRevision })), [
+    { type: "upsert", section: "items", id: "new-item", baseRevision: 0 },
+  ]);
 });
 
 test("a held-back conflict never stalls unrelated saves", () => {
@@ -694,8 +722,7 @@ test("modal tab rows stay on one line and scale to fit", () => {
 test("every script and stylesheet URL is versioned by content when served", () => {
   // Versioned URLs are cached for a year, so a hand-bumped ?v= that someone
   // forgets leaves a warm cache serving old code. The server stamps each local
-  // script and stylesheet with a hash of its content instead, including the
-  // @import lines inside styles.css.
+  // script with its content hash and styles.css with the expanded import tree.
   const { createStaticHandler } = require("../lib/http/static");
   const handler = createStaticHandler({ publicDir: root, contentDir: path.join(root, "..", "content"), sendBody() {}, sendNotModified() {} });
   const served = handler.versionHtml(markup, path.join(root, "index.html"));
@@ -703,7 +730,10 @@ test("every script and stylesheet URL is versioned by content when served", () =
   assert.ok(localUrls.length >= 7, "the page loads its scripts and stylesheet");
   for (const url of localUrls) {
     const [file, query] = url.split("?");
-    const expected = require("crypto").createHash("sha256").update(fs.readFileSync(path.join(root, file))).digest("hex").slice(0, 12);
+    const filename = path.join(root, file.replace(/^\/+/, ""));
+    const expected = file === "/styles.css"
+      ? handler.contentHash(filename)
+      : require("crypto").createHash("sha256").update(fs.readFileSync(filename)).digest("hex").slice(0, 12);
     assert.equal(query, `v=${expected}`, `${file} must carry the hash of its content`);
   }
   const importedSheets = [...styles.matchAll(/@import url\("\.\/styles\/([\w-]+\.css)"\)/g)].map((match) => match[1]);
@@ -973,7 +1003,14 @@ test("every record type is soft deleted into its paired recycle-bin section", ()
 });
 
 test("dates, the time zone and the calendar week follow Settings > General", () => {
-  assert.match(source, /return Settings\.effectiveTimeZone\(Settings\.get\(\), Dates\.defaultTimeZone\(\)\);/);
+  const vm = require("node:vm");
+  const getZone = source.match(/function getTimeZone\(\) \{[\s\S]*?\n  \}/)[0];
+  const evaluateZone = (zone) => vm.runInNewContext(`(${getZone})()`, {
+    Settings: { get(key) { assert.equal(key, "timeZone"); return zone; } },
+    Dates: { defaultTimeZone() { assert.equal(zone, ""); return "UTC"; } },
+  });
+  assert.equal(evaluateZone("Europe/Bucharest"), "Europe/Bucharest");
+  assert.equal(evaluateZone(""), "UTC");
   assert.match(source, /const formatted = Dates\.formatDateAs\(value, getLocale\(\), getDateFormat\(\)\);/);
   assert.match(source, /Dates\.formatInstantAs\(date, getLocale\(\), getTimeZone\(\), getDateFormat\(\)\)/);
   // The month panel's weeks start on the chosen day (calendar-model.test.js

@@ -125,6 +125,66 @@ test("media comes back from a backup, for one startup or all", () => {
   }
 });
 
+test("media restore refuses a linked parent or destination without writing outside media", (t) => {
+  const env = setup();
+  try {
+    const nested = path.join(env.mediaDir, SID, "docs");
+    fs.mkdirSync(nested);
+    fs.writeFileSync(path.join(nested, "note.txt"), "backup copy");
+    const backup = env.manager.create({ kind: "pinned" });
+    const outside = path.join(env.root, "outside");
+    fs.mkdirSync(outside);
+    fs.rmSync(nested, { recursive: true });
+    try {
+      fs.symlinkSync(outside, nested, "dir");
+    } catch {
+      t.skip("this system does not allow directory symlinks");
+      return;
+    }
+
+    assert.throws(() => env.manager.restoreMedia(backup.id, { startupId: SID }), { code: "symlink", statusCode: 403 });
+    assert.equal(fs.existsSync(path.join(outside, "note.txt")), false);
+
+    fs.unlinkSync(nested);
+    fs.mkdirSync(nested);
+    const outsideFile = path.join(outside, "keep.txt");
+    fs.writeFileSync(outsideFile, "untouched");
+    fs.symlinkSync(outsideFile, path.join(nested, "note.txt"));
+    assert.throws(() => env.manager.restoreMedia(backup.id, { startupId: SID }), { code: "symlink", statusCode: 403 });
+    assert.equal(fs.readFileSync(outsideFile, "utf8"), "untouched");
+  } finally {
+    env.cleanup();
+  }
+});
+
+test("a same-size media edit with restored mtime gets a fresh backup hash", async (t) => {
+  const env = setup();
+  try {
+    const file = path.join(env.mediaDir, SID, "same.bin");
+    fs.writeFileSync(file, "first");
+    const first = env.manager.create({ kind: "pinned" });
+    const before = fs.statSync(file);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    fs.writeFileSync(file, "other");
+    fs.utimesSync(file, before.atimeMs / 1000, before.mtimeMs / 1000);
+    const after = fs.statSync(file);
+    assert.equal(after.size, before.size);
+    assert.equal(after.mtimeMs, before.mtimeMs);
+    if (after.ctimeMs === before.ctimeMs) {
+      t.skip("this filesystem does not expose ctime changes at its timestamp precision");
+      return;
+    }
+
+    const second = env.manager.create({ kind: "pinned" });
+    const fileEntry = env.manager.manifest(second.id).files.find((entry) => entry.path === `${SID}/same.bin`);
+    assert.notEqual(fileEntry.sha256, env.manager.manifest(first.id).files.find((entry) => entry.path === `${SID}/same.bin`).sha256);
+    assert.equal(fs.readFileSync(path.join(env.backupDir, "media-store", fileEntry.sha256), "utf8"), "other");
+    assert.equal(env.manager.verify(second.id).ok, true);
+  } finally {
+    env.cleanup();
+  }
+});
+
 test("a damaged media file fails verification and deleting a backup collects its media", () => {
   const env = setup();
   try {

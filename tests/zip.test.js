@@ -29,6 +29,20 @@ test("a written archive reads back byte for byte", () => {
   assert.equal(listed.find((entry) => entry.name === "sections/items.json").method, 8, "text is deflated");
 });
 
+test("already-compressed media skips deflate while text still compresses", () => {
+  const data = Buffer.alloc(4096);
+  const archive = createZip([
+    { name: "media/photo.jpg", data },
+    { name: "notes.txt", data },
+    { name: "document.pdf", data },
+  ]);
+  const entries = listZip(archive);
+  assert.equal(entries.find((entry) => entry.name === "media/photo.jpg").method, 0);
+  assert.equal(entries.find((entry) => entry.name === "notes.txt").method, 8);
+  assert.equal(entries.find((entry) => entry.name === "document.pdf").method, 8);
+  assert.ok(readZip(archive).every((entry) => entry.data.equals(data)));
+});
+
 test("other zip tools can read what it writes", (t) => {
   if (spawnSync("unzip", ["-v"]).status !== 0) {
     t.skip("unzip is not installed");

@@ -329,7 +329,7 @@ async function handleApiRequest(req, res, url) {
       sendNotModified(res, headers);
       return;
     }
-    const { state } = store.readState(GLOBAL_STARTUP_ID);
+    const state = store.readStateData(GLOBAL_STARTUP_ID);
     // The startup list and the agent tokens have their own routes, so they
     // are not part of this payload.
     delete state[STARTUPS_SECTION];
@@ -1081,11 +1081,7 @@ function forgetCachedState(startupId) {
 }
 
 function startupSize(startupId) {
-  const { state } = store.readState(startupId);
-  let recordCount = 0;
-  for (const value of Object.values(state)) {
-    if (Array.isArray(value)) recordCount += value.length;
-  }
+  const recordCount = store.countRecords(startupId);
   let mediaBytes = 0;
   const visit = (folder) => {
     if (!fs.existsSync(folder)) return;

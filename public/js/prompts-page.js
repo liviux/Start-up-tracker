@@ -796,14 +796,14 @@
 
     // A sync from the server redraws the rail and the open preview, but leaves
     // the setup form and a live run alone.
-    function refreshPreview() {
+    function refreshPreview(all) {
       if (ui.view !== "preview" || ui.importRows !== null) return;
       const panel = container.querySelector("[data-prompt-panel]");
       if (!panel) return draw();
       if (panel.contains(document.activeElement)) return;
       const pane = panel.querySelector("[data-preview-content]");
       const top = pane?.scrollTop || 0;
-      panel.innerHTML = previewPanel(lib());
+      panel.innerHTML = previewPanel(all);
       const next = panel.querySelector("[data-preview-content]");
       if (next) next.scrollTop = top;
     }
@@ -1123,7 +1123,7 @@
           rail.outerHTML = libraryRail(all);
         }
         updateMeta(all);
-        if (ui.view === "preview") refreshPreview();
+        if (ui.view === "preview") refreshPreview(all);
         hooks.counted?.(all.presets.length);
       },
       tips: () => shipped?.tips || null,

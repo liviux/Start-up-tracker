@@ -217,6 +217,9 @@ test("Research only refuses edits; Ask me waits for you; a cancel answers cancel
     const askRun = await startRun(url, startup.id, ask.id, "PERMISSION");
     const waiting = await waitFor(url, askRun, (body) => body.run.status === "waiting");
     assert.equal((await json(await browserFetch(`${url}api/agent-runs`))).counts.waiting, 1, "the badge counts it");
+    const badge = await json(await browserFetch(`${url}api/agent-runs?countsOnly=1`));
+    assert.deepEqual(badge.counts, { running: 1, waiting: 1 });
+    assert.equal(Object.hasOwn(badge, "runs"), false);
     const request = waiting.run.permissions.find((entry) => !entry.decision);
     assert.equal(request.kind, "edit");
     const wrong = await json(await sendJson(`${url}api/agent-runs/${askRun}/permissions/${request.id}`, "POST", { optionId: "made-up" }));

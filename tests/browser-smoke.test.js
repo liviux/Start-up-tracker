@@ -77,6 +77,13 @@ test("the main app creates, searches and edits a target in Chromium and contribu
   })()`);
   assert.equal(await waitFor(() => evaluate(page, `document.querySelector("#taskRows [data-sp-row]")?.textContent.includes("Browser smoke target")`)), true, "the new target appears in the Marketing table");
   const targetId = await evaluate(page, `document.querySelector("#taskRows [data-sp-row]").dataset.spRow`);
+  assert.equal(await evaluate(page, `(() => {
+    document.querySelector('[data-app-tab="pipeline"]').click();
+    const row = document.querySelector("#taskRows [data-sp-row]");
+    document.querySelector('[data-app-tab="programs"]').click();
+    document.querySelector('[data-app-tab="pipeline"]').click();
+    return row === document.querySelector("#taskRows [data-sp-row]");
+  })()`), true, "returning to an unchanged section keeps its rendered rows");
 
   await evaluate(page, `(() => {
     const search = document.querySelector('#pipelineView [data-sp-search]');

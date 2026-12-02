@@ -76,8 +76,9 @@ test("every tag usage group collapses by default and pages at 25", () => {
   for (const group of ['group: "targets"', 'group: "programs"', 'group: "funding"', 'group: "media"', 'group: "campaigns"', 'group: "feedback"']) {
     assert.ok(render.includes(group), `${group} is its own collapsible group`);
   }
-  assert.match(source, /function renderTagUsageGroup\(\{ tagId, group, title, items, emptyText, renderItems \}\)/);
-  assert.match(source, /const pageItems = items\.slice\(start, start \+ TAG_USAGE_PAGE_SIZE\)/);
+  assert.match(source, /function renderTagUsageGroup\(\{ tagId, group, title, items, sort, emptyText, renderItems \}\)/);
+  assert.match(source, /const orderedItems = expanded && sort \? items\.slice\(\)\.sort\(sort\) : items/);
+  assert.match(source, /const pageItems = expanded \? orderedItems\.slice\(start, start \+ TAG_USAGE_PAGE_SIZE\) : \[\]/);
   assert.match(source, /data-tag-usage-page=/);
   assert.match(source, /state\.tagUsagePages\[usagePage\.dataset\.tagUsagePage\]/);
 });

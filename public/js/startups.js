@@ -189,7 +189,7 @@
     let changed = false;
     results.forEach(([id, status]) => {
       const before = outboxStatus.get(id);
-      if (!before || before.pending !== status.pending || before.conflicted !== status.conflicted) changed = true;
+      if ((before?.pending || 0) !== status.pending || (before?.conflicted || 0) !== status.conflicted) changed = true;
       outboxStatus.set(id, status);
     });
     if (changed && isMenuOpen()) {
@@ -475,8 +475,10 @@
     current = startups.find((startup) => startup.id === Api.startupId) || null;
     applyIdentity();
     renderSwitcherButton();
-    renderSwitcherMenu();
-    refreshOutboxMarkers();
+    if (isMenuOpen()) {
+      renderSwitcherMenu();
+      refreshOutboxMarkers();
+    }
     window.dispatchEvent(new CustomEvent("startup-tracker:startup", { detail: current }));
     // The "Finish setup" badge, and the setup itself when it was on screen.
     window.StartupTrackerSetupWizard?.watchBadge();

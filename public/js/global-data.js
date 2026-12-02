@@ -84,13 +84,13 @@
       }
       const beforeIds = before?.ids || [];
       const beforeSignatures = before?.signatures || new Map();
-      const records = new Map((sections?.[spec.section] || []).map((record) => [String(record.id), record]));
+      const records = sections?.[spec.section] || [];
       for (const id of beforeIds) {
         if (!after.signatures.has(id)) operations.push({ type: "delete", section: spec.section, id, baseRevision: baseRevision(revisionMap, spec.section, id) });
       }
       after.ids.forEach((id, position) => {
         if (after.signatures.get(id) === beforeSignatures.get(id)) return;
-        const operation = { type: "upsert", section: spec.section, id, value: records.get(id), baseRevision: baseRevision(revisionMap, spec.section, id) };
+        const operation = { type: "upsert", section: spec.section, id, value: records[position], baseRevision: baseRevision(revisionMap, spec.section, id) };
         if (!beforeSignatures.has(id)) operation.position = position;
         operations.push(operation);
       });

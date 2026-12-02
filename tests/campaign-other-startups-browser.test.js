@@ -85,8 +85,20 @@ test("a campaign lists and opens a target from another startup in Chromium", { s
     assert.equal(saved.status, 200, await saved.text());
   }
 
+  const localRelated = await saveOperations(server.url, source.id, [
+    {
+      type: "upsert", section: "programs", id: "campaign-local-program", baseRevision: 0,
+      value: { id: "campaign-local-program", name: "Local program", campaignId, tags: [] },
+    },
+    {
+      type: "upsert", section: "funding", id: "campaign-local-funding", baseRevision: 0,
+      value: { id: "campaign-local-funding", name: "Local funding", campaignId, tags: [] },
+    },
+  ]);
+  assert.equal(localRelated.status, 200, await localRelated.text());
+
   const combined = await (await fetch(new URL(`api/all/campaign-targets?campaign=${campaignId}`, server.url))).json();
-  assert.equal(combined.targets.length, 2, "both startup targets are linked to the shared campaign");
+  assert.equal(combined.targets.length, 4, "targets, programs and funding records from both startups are linked to the shared campaign");
 
   chrome = await launchChrome(chromePath);
   page = await openPage(chrome.port);
@@ -98,6 +110,11 @@ test("a campaign lists and opens a target from another startup in Chromium", { s
   await evaluate(page, `document.querySelector('[data-app-tab="extra"]').click()`);
   await evaluate(page, `document.querySelector('[data-extra-tab="campaigns"]').click()`);
   assert.equal(await waitFor(() => evaluate(page, `document.querySelector('#campaignList [data-campaign-id="${campaignId}"]')?.querySelector(".manager-card-header strong")?.textContent === "Cross-startup campaign"`)), true, "the shared campaign appears in Extra");
+  assert.equal(await waitFor(() => evaluate(page, `document.querySelector('#campaignList [data-campaign-id="${campaignId}"] .manager-card-header .meta-item')?.textContent.trim() === "3 targets"`)), true, "the campaign count includes its local target, program and funding record");
+  assert.equal(await evaluate(page, `Boolean(document.querySelector('#campaignList [data-campaign-id="${campaignId}"] [data-manager-open="program"][data-id="campaign-local-program"]'))`), true, "the linked program appears under the campaign");
+  assert.equal(await evaluate(page, `Boolean(document.querySelector('#campaignList [data-campaign-id="${campaignId}"] [data-manager-open="funding"][data-id="campaign-local-funding"]'))`), true, "the linked funding record appears under the campaign");
+  await evaluate(page, `document.querySelector('#campaignList [data-campaign-id="${campaignId}"] [data-linked-target-toggle^="campaign-targets:"]').click()`);
+  assert.equal(await waitFor(() => evaluate(page, `Boolean(document.querySelector('#campaignList [data-campaign-id="${campaignId}"] [data-target-action="edit-details"][data-id="${localTargetId}"]'))`)), true, "expanding the campaign shows its linked local target");
   assert.equal(await waitFor(() => evaluate(page, `Boolean(document.querySelector('#campaignList [data-campaign-id="${campaignId}"] .campaign-other-startups [data-campaign-other-open="${destination.id}"][data-id="${targetId}"]'))`)), true, "the campaign loads targets from other startups");
   assert.equal(await evaluate(page, `Array.from(document.querySelectorAll('#campaignList [data-campaign-id="${campaignId}"] .campaign-other-startups .linked-target-name')).map((node) => node.textContent).join(",")`), "Target in destination startup", "the other-startups list excludes the current startup's own target");
   assert.equal(await evaluate(page, `document.querySelector('#campaignList [data-campaign-id="${campaignId}"] .campaign-other-startups .startup-chip-name')?.textContent`), destination.name, "the listed target is labeled with its startup");

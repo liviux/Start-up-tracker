@@ -5,6 +5,9 @@
 // startup; the page opens them where it is.
 const assert = require("node:assert/strict");
 const test = require("node:test");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { TrackerSqliteStore, GLOBAL_STARTUP_ID } = require("../lib/tracker-sqlite-store");
 const { createStartup } = require("../lib/startups");
 const { searchAll, calendarAll, campaignTargets } = require("../lib/combined");
@@ -34,6 +37,8 @@ test("a capped search stops reading sections once it finds an extra match", () =
   try {
     const full = searchAll(store, "spring", { limit: 3 });
     assert.equal(full.truncated, false);
+    // A fresh index still stops before the campaign collection.
+    store.upsertRecord(GLOBAL_STARTUP_ID, "campaigns", { id: "another", name: "Unrelated" }, { origin: "tool" });
     const readSection = store.readSection.bind(store);
     store.readSection = (id, section) => {
       assert.notEqual(section, "campaigns", "the second startup already supplied the extra match");
@@ -45,6 +50,24 @@ test("a capped search stops reading sections once it finds an extra match", () =
   } finally {
     store.close();
   }
+});
+
+test("search sees edits from the server and a second connection after warming the index", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tracker-search-"));
+  const file = path.join(dir, "state.sqlite");
+  const store = new TrackerSqliteStore(file);
+  const other = new TrackerSqliteStore(file);
+  t.after(() => { other.close(); store.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const startup = createStartup(store, { name: "Example" }, { origin: "tool" });
+  const save = (writer, name) => writer.upsertRecord(startup.id, "items", { id: "one", name }, { origin: "tool" });
+  save(store, "First target");
+  assert.equal(searchAll(store, "first").results.length, 1);
+  save(other, "Second target");
+  assert.equal(searchAll(store, "first").results.length, 0);
+  assert.equal(searchAll(store, "second").results[0].title, "Second target");
+  save(store, "Third target");
+  assert.equal(searchAll(store, "second").results.length, 0);
+  assert.equal(searchAll(store, "third").results[0].title, "Third target");
 });
 
 test("the combined calendar shows shared campaign dates once", () => {

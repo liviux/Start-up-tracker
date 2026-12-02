@@ -254,7 +254,7 @@ test("the startup switcher renders status and identity, supports keyboard focus 
   const managedSections = [];
   const page = browser({
     startups,
-    statusReads: { "beta-0002": [{ hasUnsynced: false, pending: 0, conflicted: 0 }, { hasUnsynced: true, pending: 2, conflicted: 1 }] },
+    statusReads: { "beta-0002": [{ hasUnsynced: true, pending: 2, conflicted: 1 }] },
     prepareToLeave: async () => { throw new Error("save hook failed"); },
     settingsPanel: { open: (section) => managedSections.push(section) },
   });
@@ -269,6 +269,7 @@ test("the startup switcher renders status and identity, supports keyboard focus 
   assert.equal(events.filter((event) => event.type === "startup-tracker:startup").length, 1);
   assert.equal(requests.find((request) => request.method === "PATCH").keepalive, true);
 
+  assert.deepEqual(context.StartupTrackerApi.reads, {}, "closed switcher leaves other startup caches alone");
   await ui.switcherButton.dispatch("keydown", { key: "ArrowUp" });
   await tick();
   assert.equal(ui.switcherMenu.hidden, false);

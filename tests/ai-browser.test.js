@@ -82,12 +82,14 @@ test("Extra AI account and current flow edits save in Chromium", { skip: !chrome
     return account?.kind === "api" && account.name === "Browser AI API" && account.costCurrency === "USD" && account.models === "Test model" && account.links.length === 2;
   }, 10_000, 100), true, "the AI account reaches shared storage before current-flow edits begin");
 
+  await evaluate(page, `window.__aiFlowAddBeforeFilter = document.querySelector('#aiFlowWrap [data-ai-flow-action="add"]')`);
   await evaluate(page, `(() => {
     const search = document.querySelector("#aiSearchInput");
     search.value = "Browser AI";
     search.dispatchEvent(new Event("input", { bubbles: true }));
   })()`);
   assert.equal(await waitFor(() => evaluate(page, `document.querySelectorAll('#aiGroups [data-ai-id]').length === 1`)), true, "the AI search finds the new account");
+  assert.equal(await evaluate(page, `window.__aiFlowAddBeforeFilter === document.querySelector('#aiFlowWrap [data-ai-flow-action="add"]')`), true, "filtering accounts leaves the independent current-flow list in place");
   await evaluate(page, `(() => {
     const search = document.querySelector("#aiSearchInput");
     search.value = "no matching account";

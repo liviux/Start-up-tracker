@@ -26,6 +26,10 @@ test("settings load, save, cache and notify subscribers", async () => {
   const Settings = context.StartupTrackerSettings;
 
   assert.equal(Settings.get().appName, "Cached");
+  assert.equal(Settings.get("appName"), "Cached");
+  const appearance = Settings.get("appearance");
+  appearance.theme = "changed";
+  assert.notEqual(Settings.get("appearance").theme, "changed");
   const changes = [];
   const unsubscribe = Settings.subscribe((current, previous) => changes.push([current.appName, previous.appName]));
   assert.equal((await Settings.load()).appName, "Server");

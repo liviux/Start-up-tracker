@@ -155,6 +155,7 @@ function browser({ setup = {}, hasBadge = false, hasFavicon = false, taxonomyNod
   const writes = [];
   const appearanceUpdates = [];
   const requests = [];
+  let timeZoneListReads = 0;
   const importRequests = [];
   const assignments = [];
   const startups = [];
@@ -222,6 +223,7 @@ function browser({ setup = {}, hasBadge = false, hasFavicon = false, taxonomyNod
       apply: (value) => appearanceUpdates.push(JSON.parse(JSON.stringify(value))),
     },
     StartupTrackerSettingsPanel: {
+      timeZoneList: () => { timeZoneListReads += 1; return ["Europe/Bucharest", "UTC"]; },
       countryOptions: () => countries,
       importContentType: (name) => String(name || "").toLowerCase().endsWith(".zip") ? "application/zip" : "application/octet-stream",
     },
@@ -237,7 +239,7 @@ function browser({ setup = {}, hasBadge = false, hasFavicon = false, taxonomyNod
   };
   context.globalThis = context;
   vm.runInNewContext(source, context, { filename });
-  return { document, badge, favicon, writes, appearanceUpdates, requests, importRequests, assignments, startups, Wizard: context.StartupTrackerSetupWizard };
+  return { document, badge, favicon, writes, appearanceUpdates, requests, importRequests, assignments, startups, timeZoneListReads: () => timeZoneListReads, Wizard: context.StartupTrackerSetupWizard, context };
 }
 
 function find(node, predicate) {
@@ -310,6 +312,56 @@ test("the setup wizard validates and saves the basics before asking for a startu
   await nextButton(dialog).click();
   assert.equal(errorMessage(dialog).textContent, "setup.required.name");
   assert.equal(dialog.querySelector(".setup-progress").getAttribute("aria-valuenow"), "20", "a missing required name keeps the user on the startup step");
+});
+
+test("setup Basics reuses the shared time zone helper when revisited", async () => {
+  const { document, timeZoneListReads, Wizard } = browser();
+  await Wizard.open({ step: "basics" });
+  const dialog = document.querySelector("#setupWizard");
+
+  await nextButton(dialog).click();
+  await find(dialog, (node) => node.className.includes("setup-footer")).querySelector(".secondary-button").click();
+
+  assert.equal(timeZoneListReads(), 2, "each Basics render uses Settings' shared list helper");
+  assert.ok(find(dialog, (node) => node.tagName === "DATALIST" && node.querySelectorAll("option").length === 2));
+});
+
+test("auto-open reuses the setup state already read for the sidebar badge", async () => {
+  const { document, badge, requests, Wizard } = browser({
+    setup: { needsSetup: true, open: true, step: "welcome" },
+    hasBadge: true,
+  });
+  await Wizard.watchBadge();
+
+  assert.equal(badge.hidden, false);
+  assert.ok(document.querySelector("#setupWizard"));
+  assert.equal(requests.filter((request) => request.url === "/api/setup" && request.method === "GET").length, 1);
+});
+
+test("a setup step that finishes loading after close does not render into the detached dialog", async () => {
+  const { document, Wizard, context } = browser();
+  const originalFetch = context.fetch;
+  let requestStarted;
+  const started = new Promise((resolve) => { requestStarted = resolve; });
+  let releaseRequest;
+  const gate = new Promise((resolve) => { releaseRequest = resolve; });
+  context.fetch = async (url, options) => {
+    if (url === "/api/company-templates") {
+      requestStarted();
+      await gate;
+    }
+    return originalFetch(url, options);
+  };
+
+  const opening = Wizard.open({ mode: "add", step: "startup" });
+  await started;
+  const dialog = document.querySelector("#setupWizard");
+  dialog.close();
+  dialog.remove();
+  releaseRequest();
+  await opening;
+
+  assert.equal(dialog.querySelector(".setup-shell"), null);
 });
 
 test("full setup creates a startup, saves recommended tracking, skips optional steps and finishes on that startup", async () => {

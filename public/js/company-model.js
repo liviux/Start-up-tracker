@@ -101,6 +101,7 @@
   // Setup steps: the template's, each with your record when there is one,
   // then the ones you added.
   function steps(template, records, language) {
+    const sourcesOf = templateSources(template);
     const byTemplate = new Map(list(records).filter((record) => record.templateStepId).map((record) => [record.templateStepId, record]));
     const fromTemplate = list(template?.setupSteps).map((step) => {
       const record = byTemplate.get(step.id) || null;
@@ -114,7 +115,7 @@
         typicalCost: step.typicalCost || null,
         dependsOn: list(step.dependsOn),
         checkLocally: Boolean(step.checkLocally),
-        sources: sourcesOf(template, step.sourceIds),
+        sources: sourcesOf(step.sourceIds),
         status: record?.status || "",
         dueDate: record?.dueDate || "",
         doneOn: record?.doneOn || "",
@@ -142,15 +143,16 @@
     return [...fromTemplate, ...own];
   }
 
-  function sourcesOf(template, ids) {
+  function templateSources(template) {
     const byId = new Map(list(template?.sources).map((source) => [source.id, source]));
-    return list(ids).map((id) => byId.get(id)).filter(Boolean);
+    return (ids) => list(ids).map((id) => byId.get(id)).filter(Boolean);
   }
 
   // Obligations that apply to this company: the template's (unless you
   // switched one off, or its conditions or subdivisions do not match) and
   // your own.
   function obligations(template, profile, records, language) {
+    const sourcesOf = templateSources(template);
     const conditions = new Set(profile.conditions);
     const byTemplate = new Map(list(records).filter((record) => record.templateObligationId).map((record) => [record.templateObligationId, record]));
     const fromTemplate = list(template?.obligations).map((obligation) => {
@@ -169,7 +171,7 @@
         conditions: list(obligation.conditions),
         subdivisions,
         checkLocally: Boolean(obligation.checkLocally),
-        sources: sourcesOf(template, obligation.sourceIds),
+        sources: sourcesOf(obligation.sourceIds),
         applies: !missing.length && !elsewhere && !record?.disabled,
         missingConditions: missing,
         otherSubdivision: elsewhere,

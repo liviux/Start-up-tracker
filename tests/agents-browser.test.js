@@ -551,8 +551,9 @@ test("The agent run badge refreshes faster during work and recovers from request
       clearTimeout: (id) => cleared.push(id),
     },
   });
-  const watch = browser.api.watchCounts({ Api: { urls: { agentRuns: (startupId) => `/runs/${startupId}` } } }, (value) => counts.push(value));
+  const watch = browser.api.watchCounts({ Api: { urls: { agentRunCounts: "/runs?countsOnly=1" } } }, (value) => counts.push(value));
   await waitFor(() => timers.length === 1);
+  assert.equal(calls[0], "/runs?countsOnly=1");
   assert.equal(timers[0].delay, 5000);
   watch.now();
   await waitFor(() => timers.length === 2);

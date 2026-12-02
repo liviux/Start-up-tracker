@@ -10,13 +10,8 @@
     >
     <link rel="icon" id="appFavicon" href="/assets/favicon.svg" type="image/svg+xml">
     <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/styles.css">
-    <!-- Vendored: this used to come from jsdelivr, which added an external
-         round trip to every cold load and broke markdown rendering entirely
-         when the host had no outbound internet. Not deferred, so it keeps
-         executing before app.js exactly as the CDN version did. -->
-    <script src="/assets/marked.min.js"></script>
     <script src="/js/boot.js"></script>
+    <link rel="stylesheet" href="/styles.css">
   </head>
   <body>
     <a class="skip-link" href="#mainContent" data-i18n="app.skipToContent">Skip to content</a>
@@ -1707,6 +1702,7 @@
       <svg><use href="#icon-chevron-up"></use></svg>
     </button>
 
+    <script src="/assets/marked.min.js"></script>
     <script src="/js/dates.js"></script>
     <script src="/js/calendar-model.js"></script>
     <script src="/js/i18n.js"></script>

@@ -775,7 +775,7 @@
     async function tick() {
       let counts = { running: 0, waiting: 0 };
       try {
-        counts = (await request(hooks.Api.urls.agentRuns(""))).counts;
+        counts = (await request(hooks.Api.urls.agentRunCounts)).counts;
         onCounts(counts);
       } catch {
         // The next tick tries again.

@@ -50,7 +50,7 @@ test("tag usage drilldown expands every record group and opens linked records in
     const suffix = String(index + 1).padStart(2, "0");
     return {
       type: "upsert", section: "items", id: `tag-usage-target-${suffix}`, baseRevision: 0,
-      value: { id: `tag-usage-target-${suffix}`, name: `Tag usage target ${suffix}`, organization: "Example company", status: "lead", tags: [tagId] },
+      value: { id: `tag-usage-target-${suffix}`, name: `Tag usage target ${suffix}`, organization: "Example company", status: "lead", priority: index === 25 ? "Very High" : "Medium", tags: [tagId] },
     };
   });
   const seeded = await saveOperations(server.url, startup.id, [
@@ -90,6 +90,7 @@ test("tag usage drilldown expands every record group and opens linked records in
   await expand("targets");
   assert.equal(await evaluate(page, `document.querySelector('[data-linked-target-toggle="tag-targets:${tagId}"] .linked-target-count').textContent.trim()`), "26", "the target usage count includes every tagged target");
   assert.equal(await evaluate(page, `document.querySelector('[data-linked-target-toggle="tag-targets:${tagId}"]').parentElement.querySelectorAll('.linked-target-item').length`), 25, "the first target page shows 25 records");
+  assert.equal(await evaluate(page, `document.querySelector('[data-linked-target-toggle="tag-targets:${tagId}"]').parentElement.querySelector('[data-target-action="edit-details"]')?.dataset.id`), "tag-usage-target-26", "expanded target usage stays sorted by priority");
   const targetNext = `[data-tag-usage-page="${tagId}:targets"][data-tag-usage-page-number="2"]`;
   await evaluate(page, `document.querySelector(${JSON.stringify(targetNext)}).click()`);
   assert.equal(await waitFor(() => evaluate(page, `document.querySelector('[data-linked-target-toggle="tag-targets:${tagId}"]').parentElement.querySelectorAll('.linked-target-item').length === 1`)), true, "the next page shows the remaining target");

@@ -86,17 +86,17 @@
   // The zone every "today" and every shown time is read in: Settings >
   // General, or the browser's own zone when that is left empty.
   function getTimeZone() {
-    return Settings.effectiveTimeZone(Settings.get(), Dates.defaultTimeZone());
+    return Settings.get("timeZone") || Dates.defaultTimeZone();
   }
 
   // "system", "d MMM yyyy" or "yyyy-MM-dd" (Settings > General).
   function getDateFormat() {
-    return Dates.normalizeDateFormat(Settings.get().dateFormat);
+    return Dates.normalizeDateFormat(Settings.get("dateFormat"));
   }
 
   // "monday", "sunday" or "saturday" (Settings > General).
   function getWeekStart() {
-    return Dates.normalizeWeekStart(Settings.get().weekStart);
+    return Dates.normalizeWeekStart(Settings.get("weekStart"));
   }
 
   // The locale for numbers and dates. Follows the interface language.
@@ -218,7 +218,7 @@
   }
 
   function findRecordOfKind(kind, id) {
-    return (liveCollectionOfKind(kind) || []).find((record) => String(record.id) === String(id)) || null;
+    return getIdIndex(liveCollectionOfKind(kind)).get(String(id)) || null;
   }
 
   function recordTitle(kind, record) {
@@ -230,25 +230,28 @@
   // What the pickers and link lists show for a record: title, section colour,
   // status badge and a second line (category and date).
   function describeRecord(ref) {
-    const record = findRecordOfKind(ref.kind, ref.id);
+    return describePickerRecord(ref.kind, findRecordOfKind(ref.kind, ref.id));
+  }
+
+  function describePickerRecord(kind, record) {
     if (!record) return null;
-    const section = ["mk", "po", "fu"].includes(ref.kind) ? ref.kind : "";
-    const kindLabel = Sections.byId(section)?.short || ItemPicker.KIND_LABELS[ref.kind] || ref.kind;
+    const section = ["mk", "po", "fu"].includes(kind) ? kind : "";
+    const kindLabel = Sections.byId(section)?.short || ItemPicker.KIND_LABELS[kind] || kind;
     let subtitle = "";
     let statusHtml = "";
     if (section) {
       subtitle = [primaryCategory(record)?.path || "", record.nextActionDate ? formatDate(record.nextActionDate) : ""].filter(Boolean).join(" · ");
       statusHtml = record.status ? statusBadgeHtml(record.status) : "";
-    } else if (ref.kind === "media") {
+    } else if (kind === "media") {
       subtitle = [record.type, record.sourceType].filter(Boolean).join(" · ");
-    } else if (ref.kind === "feedback") {
+    } else if (kind === "feedback") {
       subtitle = [record.type, record.status].filter(Boolean).join(" · ");
-    } else if (ref.kind === "campaign") {
+    } else if (kind === "campaign") {
       subtitle = [Statuses.campaignStatusLabel(record.status), formatDateRange(record.startDate, record.endDate)].filter(Boolean).join(" · ");
-    } else if (ref.kind === "research") {
+    } else if (kind === "research") {
       subtitle = record.url || "";
     }
-    return { kind: ref.kind, id: String(record.id), title: recordTitle(ref.kind, record), subtitle, statusHtml, section, kindLabel, updatedAt: record.updatedAt || "" };
+    return { kind, id: String(record.id), title: recordTitle(kind, record), subtitle, statusHtml, section, kindLabel, updatedAt: record.updatedAt || "" };
   }
 
   // Records for an ItemPicker: every word typed must appear in the title or
@@ -258,7 +261,7 @@
     const matches = [];
     for (const kind of kinds) {
       for (const record of liveCollectionOfKind(kind) || []) {
-        const item = describeRecord({ kind, id: record.id });
+        const item = describePickerRecord(kind, record);
         if (!item) continue;
         if (words.length) {
           const text = `${item.title} ${item.subtitle}`.toLowerCase();
@@ -278,9 +281,27 @@
     return ItemPicker.create(holder, { source: pickerSource, describe: describeRecord, ...options });
   }
 
+  let indexedLinks;
+  let linksByEndpoint;
+
+  function linksForRecord(kind, id) {
+    if (indexedLinks !== state.links) {
+      linksByEndpoint = new Map();
+      for (const link of state.links) {
+        for (const end of [link.a, link.b]) {
+          const key = `${end.kind}:${end.id}`;
+          if (!linksByEndpoint.has(key)) linksByEndpoint.set(key, []);
+          linksByEndpoint.get(key).push(link);
+        }
+      }
+      indexedLinks = state.links;
+    }
+    return linksByEndpoint.get(`${kind}:${id}`) || [];
+  }
+
   // The visible links of a record: those whose other end is not in the bin.
   function visibleLinksOf(kind, id) {
-    return Links.linksOf(state.links, kind, String(id), { isVisible: (other) => Boolean(findRecordOfKind(other.kind, other.id)) });
+    return Links.linksOf(linksForRecord(kind, id), kind, String(id), { isVisible: (other) => Boolean(findRecordOfKind(other.kind, other.id)) });
   }
 
   function linkedRefs(kind, id, relation, side) {
@@ -292,7 +313,7 @@
   // Replaces a record's links of one relation with links to `refs`. Links to
   // records in the bin are left alone.
   function setLinkedRefs(kind, id, relation, side, refs) {
-    const hidden = Links.linksOf(state.links, kind, String(id))
+    const hidden = Links.linksOf(linksForRecord(kind, id), kind, String(id))
       .filter((entry) => entry.link.relation === relation && (!side || entry.side === side || relation === "related") && !findRecordOfKind(entry.other.kind, entry.other.id))
       .map((entry) => entry.other);
     state.links = Links.setOthers(state.links, { kind, id: String(id) }, relation, side || "a", [...refs, ...hidden]);
@@ -750,7 +771,7 @@
     const index = new Map();
     records.forEach((record) => {
       if (record && record.id !== undefined && record.id !== null) {
-        index.set(record.id, record);
+        index.set(String(record.id), record);
       }
     });
     idIndexCache.set(records, { length: records.length, index });
@@ -1518,6 +1539,7 @@
       state.selectedAppTab = "extra";
       state.selectedExtraSubTab = "prompts";
       renderAppTabs();
+      renderExtraTab();
       promptsPage()?.openRun(ownWindowRun, { all: true });
     }
 
@@ -1579,15 +1601,14 @@
 
   // A program's next key date from its timeline, or its last one when all
   // are past.
-  function getProgramKeyDate(program) {
-    const today = todayDate();
+  function getProgramKeyDate(program, today) {
     const cached = programKeyDateCache.get(program);
     if (cached && cached.revision === derivedDataRevision && cached.today === today) {
       return cached.value;
     }
     const keyDates = (program.timeline || []).filter((entry) => entry.type === RecordWindow.KEY_DATE && entry.date);
     keyDates.sort((a, b) => dateWeight(a.date, a.time) - dateWeight(b.date, b.time));
-    const todayWeight = startOfToday().getTime();
+    const todayWeight = dateWeight(today);
     const value = keyDates.find((entry) => dateWeight(entry.date, entry.time) >= todayWeight) || keyDates[keyDates.length - 1] || null;
     programKeyDateCache.set(program, { revision: derivedDataRevision, today, value });
     return value;
@@ -1595,8 +1616,7 @@
 
   // What the calendar's "Due by" shows for a program: its next action, or
   // else the nearest of its application dates and key dates.
-  function getProgramQueueEntry(program) {
-    const today = todayDate();
+  function getProgramQueueEntry(program, today) {
     const cached = programQueueCache.get(program);
     if (cached && cached.revision === derivedDataRevision && cached.today === today) {
       return cached.value;
@@ -1604,7 +1624,7 @@
 
     const details = program.details || {};
     const candidates = [];
-    const keyDate = getProgramKeyDate(program);
+    const keyDate = getProgramKeyDate(program, today);
     if (program.nextActionDate) {
       candidates.push({ date: program.nextActionDate, time: program.nextActionTime || "", label: program.nextAction || t("ui.common.nextAction"), canonical: true });
     }
@@ -1614,7 +1634,7 @@
     if (keyDate) candidates.push({ date: keyDate.date, time: keyDate.time || "", label: keyDate.title || t("app.getProgramQueueEntry.milestone") });
     candidates.sort((a, b) => dateWeight(a.date, a.time) - dateWeight(b.date, b.time));
 
-    const todayWeight = startOfToday().getTime();
+    const todayWeight = dateWeight(today);
     const chosen = candidates.find((entry) => entry.canonical)
       || candidates.find((entry) => dateWeight(entry.date, entry.time) >= todayWeight)
       || candidates[candidates.length - 1]
@@ -1731,12 +1751,6 @@
           </div>
         </article>`;
       }).join("");
-  }
-
-  function getCampaignName(campaignId) {
-    if (!campaignId) return "";
-    const campaign = state.campaigns.find((c) => c.id === campaignId);
-    return campaign ? campaign.name : "";
   }
 
   function scrollActiveTabIntoView(container) {
@@ -1961,7 +1975,12 @@
     const rows = view.rows();
     if (!rows[0]) return;
     const records = view.records() || [];
-    const countIn = (nodeId) => records.reduce((sum, record) => sum + (Taxonomy.inBranch(record.taxonomy, nodeId) ? 1 : 0), 0);
+    const counts = new Map();
+    for (const record of records) {
+      for (const id of Taxonomy.normalizeSelection(record.taxonomy)) {
+        counts.set(id, (counts.get(id) || 0) + 1);
+      }
+    }
     // A chosen tab this startup turned off, or that the library lost, is let go.
     view.keys.forEach((key, level) => {
       const value = state[key];
@@ -1986,21 +2005,21 @@
       const key = view.keys[level];
       const current = state[key] || "all";
       const allLabel = level === 0 ? t("app.renderTaxonomyTabs.all2") : t("app.renderTaxonomyTabs.all", { parentId: Taxonomy.shortName(parentId) });
-      const allCount = level === 0 ? records.length : countIn(parentId);
+      const allCount = level === 0 ? records.length : (counts.get(parentId) || 0);
       row.innerHTML = [
         taxonomyTabButton({ id: "all", label: allLabel, count: allCount, level, selected: current === "all", nodeId: level === 0 ? `all:${section}` : parentId }),
         ...nodes.map((node) => taxonomyTabButton({
           id: node.id,
           label: level === 0 ? (node.shortName || node.name) : node.name,
-          count: countIn(node.id),
+          count: counts.get(node.id) || 0,
           level,
           selected: current === node.id,
           nodeId: node.id,
         })),
       ].join("");
-      scrollActiveTabIntoView(row);
       parentId = current === "all" ? null : current;
     });
+    requestAnimationFrame(() => rows.forEach(scrollActiveTabIntoView));
   }
 
   function bindTaxonomyTabs(section) {
@@ -2098,7 +2117,7 @@
 
   // "Due by": one entry per record, its next date from the focus queues, plus
   // the Company entries still open.
-  function buildCalendarDueByGroups() {
+  function buildCalendarDueByGroups(today = todayDate()) {
     const groups = emptyCalendarGroups();
     state.items.filter((item) => item.nextActionDate).forEach((item) => {
       groups.marketing.push({
@@ -2114,7 +2133,7 @@
       });
     });
     state.programs.forEach((program) => {
-      const queueEntry = getProgramQueueEntry(program);
+      const queueEntry = getProgramQueueEntry(program, today);
       if (!queueEntry?.date) return;
       groups.programs.push({
         id: program.id,
@@ -2156,12 +2175,14 @@
 
   function getStartupCalendarEventGroups(mode) {
     const useDueByGroups = mode === "by";
-    if (!calendarEventsCache || calendarEventsCache.revision !== derivedDataRevision) {
-      calendarEventsCache = { revision: derivedDataRevision, eventGroups: null, dueByGroups: null };
+    // Program queues and generated company dates depend on today in the selected time zone.
+    const today = todayDate();
+    if (!calendarEventsCache || calendarEventsCache.revision !== derivedDataRevision || calendarEventsCache.today !== today) {
+      calendarEventsCache = { revision: derivedDataRevision, today, eventGroups: null, dueByGroups: null };
     }
     const key = useDueByGroups ? "dueByGroups" : "eventGroups";
     if (!calendarEventsCache[key]) {
-      calendarEventsCache[key] = useDueByGroups ? buildCalendarDueByGroups() : buildCalendarEventGroups();
+      calendarEventsCache[key] = useDueByGroups ? buildCalendarDueByGroups(today) : buildCalendarEventGroups();
     }
     return calendarEventsCache[key];
   }
@@ -2191,6 +2212,17 @@
 
   function flattenCalendarGroups(groups) {
     return CALENDAR_GROUP_KEYS.flatMap((key) => groups[key] || []);
+  }
+
+  const calendarEventIndexCache = new WeakMap();
+
+  function calendarEventIndex(groups) {
+    let index = calendarEventIndexCache.get(groups);
+    if (!index) {
+      index = Calendar.indexEvents(flattenCalendarGroups(groups));
+      calendarEventIndexCache.set(groups, index);
+    }
+    return index;
   }
 
   // The section toggles, event types and status filter are remembered per
@@ -2317,11 +2349,25 @@
   function getCalendarEventsForDate(calendarEvents, dateStr, mode = "on", filters = null) {
     if (!dateStr) return emptyCalendarGroups();
     const dueByMode = mode === "by";
-    const groups = Object.fromEntries(CALENDAR_GROUP_KEYS.map((key) => [key, (calendarEvents[key] || []).filter((event) => {
-      if (!event.date) return false;
-      return dueByMode ? event.date <= dateStr : event.date === dateStr;
-    })]));
+    const groups = emptyCalendarGroups();
+    if (dueByMode) {
+      CALENDAR_GROUP_KEYS.forEach((key) => {
+        groups[key] = (calendarEvents[key] || []).filter((event) => event.date && event.date <= dateStr);
+      });
+    } else {
+      for (const event of Calendar.eventsOnDate(calendarEventIndex(calendarEvents), dateStr)) {
+        groups[calendarGroupKey(event.section)].push(event);
+      }
+    }
     return filters ? filterCalendarGroups(groups, filters) : groups;
+  }
+
+  function calendarCountsForDate(calendarEvents, dateStr, mode, filters) {
+    return Calendar.countIndexedEvents(calendarEventIndex(calendarEvents), dateStr, {
+      mode,
+      matches: filters ? (event) => Calendar.eventMatches(event, filters) : undefined,
+      groupOf: Statuses.groupOf,
+    });
   }
 
   // ---- calendar day cards ----------------------------------------------------
@@ -2329,18 +2375,18 @@
   // One count per visible section, in the section colour; the letters are
   // left out, zeros too. The tooltip splits the count by status group, and
   // screen readers hear the section names and counts.
-  function calendarDayCountsHtml(groups) {
+  function calendarDayCountsHtml(counts) {
     const parts = Sections.SECTIONS.map((section) => {
-      const events = groups[section.group] || [];
-      if (!events.length || !state.calendarSections.has(section.id)) return null;
-      const byGroup = Calendar.countByGroup(events, Statuses.groupOf);
-      const split = Object.entries(byGroup)
+      const count = counts.bySection.get(section.id) || 0;
+      const byGroup = counts.byStatusGroup.get(section.id) || new Map();
+      if (!count || !state.calendarSections.has(section.id)) return null;
+      const split = [...byGroup]
         .map(([group, count]) => `${group === Statuses.UNMAPPED ? t("statusFilter.unmapped") : Statuses.groupLabel(group)} ${count}`)
         .join(", ");
       const name = sectionName(section.id);
       return {
-        chip: `<span class="summary-pill day-count" data-section="${section.id}" title="${escapeAttribute(`${name}: ${events.length} (${split})`)}" aria-hidden="true">${events.length}</span>`,
-        spoken: t("calendar.daySectionCount", { section: name, count: events.length }),
+        chip: `<span class="summary-pill day-count" data-section="${section.id}" title="${escapeAttribute(`${name}: ${count} (${split})`)}" aria-hidden="true">${count}</span>`,
+        spoken: t("calendar.daySectionCount", { section: name, count }),
       };
     }).filter(Boolean);
     if (!parts.length) return `<div class="day-summary day-counts"></div>`;
@@ -2402,7 +2448,7 @@
 
     const todayStr = todayDate();
     const grid = Calendar.monthGrid(state.calendarMonthAnchor, getWeekStart());
-    const monthEvents = [];
+    const monthCounts = new Map(Calendar.SECTION_IDS.map((id) => [id, 0]));
     let gridHtml = "";
     for (const week of grid.weeks) {
       gridHtml += `<div class="calendar-month-week-number">${getISOWeekNumber(week[0])}</div>`;
@@ -2417,14 +2463,16 @@
           curDate === todayStr ? "today" : "",
           curDate === state.calendarSelectedDate ? "selected" : "",
         ].filter(Boolean).join(" ");
-        const events = getCalendarEventsForDate(calendarEvents, curDate, calendarMode, filters);
-        if (!isOtherMonth) monthEvents.push(...flattenCalendarGroups(events));
+        const counts = calendarCountsForDate(calendarEvents, curDate, calendarMode, filters);
+        if (!isOtherMonth) {
+          for (const id of Calendar.SECTION_IDS) monthCounts.set(id, monthCounts.get(id) + (counts.bySection.get(id) || 0));
+        }
         gridHtml += `
           <button class="${classes}" type="button" data-date="${curDate}">
             <span class="day-name">${dayName}</span>
             <span class="day-number">${dayNum}</span>
             <span class="day-month">${monthName}</span>
-            ${calendarDayCountsHtml(events)}
+            ${calendarDayCountsHtml(counts)}
           </button>
         `;
       }
@@ -2441,10 +2489,9 @@
     });
 
     if (elements.calendarMonthTitle) {
-      const counts = Calendar.countBySection(monthEvents);
       const visibleCounts = Sections.SECTIONS
-        .filter((section) => state.calendarSections.has(section.id) && counts[section.id] > 0)
-        .map((section) => ({ section, count: counts[section.id] }));
+        .filter((section) => state.calendarSections.has(section.id) && monthCounts.get(section.id) > 0)
+        .map((section) => ({ section, count: monthCounts.get(section.id) }));
       const badges = visibleCounts
         .map(({ section, count }) => `<span class="cal-title-badge" data-section="${section.id}" title="${escapeAttribute(`${sectionName(section.id)}: ${count}`)}" aria-hidden="true">${count}</span>`);
       const countsLabel = visibleCounts
@@ -2485,9 +2532,10 @@
     const filters = calendarFilters();
     const calendarEvents = getCalendarEventGroups(calendarMode);
 
-    const countAll = (groups) => flattenCalendarGroups(groups).length;
-    const onCount = countAll(getCalendarEventsForDate(getCalendarEventGroups("on"), state.calendarSelectedDate, "on", filters));
-    const byCount = countAll(getCalendarEventsForDate(getCalendarEventGroups("by"), state.calendarSelectedDate, "by", filters));
+    const onEvents = calendarMode === "on" ? calendarEvents : getCalendarEventGroups("on");
+    const byEvents = calendarMode === "by" ? calendarEvents : getCalendarEventGroups("by");
+    const onCount = calendarCountsForDate(onEvents, state.calendarSelectedDate, "on", filters).total;
+    const byCount = calendarCountsForDate(byEvents, state.calendarSelectedDate, "by", filters).total;
 
     elements.calendarModeButtons.forEach((btn) => {
       const btnMode = btn.dataset.calendarMode === "by" ? "by" : "on";
@@ -2506,7 +2554,7 @@
     for (let i = -4; i <= 4; i++) {
       const curDate = shiftDateISO(state.calendarCenterDate, i);
       const { dayName, dayNumber: dayNum, monthName } = calendarDayLabels(curDate);
-      const events = getCalendarEventsForDate(calendarEvents, curDate, calendarMode, filters);
+      const counts = calendarCountsForDate(calendarEvents, curDate, calendarMode, filters);
       const todayClass = curDate === todayStr ? "today" : "";
       const selectedClass = curDate === state.calendarSelectedDate ? "selected" : "";
       stripHtml += `
@@ -2514,7 +2562,7 @@
           <span class="day-name">${dayName}</span>
           <span class="day-number">${dayNum}</span>
           <span class="day-month">${monthName}</span>
-          ${calendarDayCountsHtml(events)}
+          ${calendarDayCountsHtml(counts)}
         </button>
       `;
     }
@@ -2562,8 +2610,9 @@
       : fullDateStr;
 
     // The status filter counts what the other filters leave.
-    renderCalendarFilterBar(getCalendarEventsForDate(calendarEvents, state.calendarSelectedDate, calendarMode, calendarFilters({ statuses: false })));
-    const events = getCalendarEventsForDate(calendarEvents, state.calendarSelectedDate, calendarMode, filters);
+    const selectedEvents = getCalendarEventsForDate(calendarEvents, state.calendarSelectedDate, calendarMode, calendarFilters({ statuses: false }));
+    renderCalendarFilterBar(selectedEvents);
+    const events = filterCalendarGroups(selectedEvents, filters);
     const emptyText = calendarMode === "by"
       ? t("app.renderCalendarTab.noMatchingItemsDueOn")
       : t("app.renderCalendarTab.noMatchingItemsScheduled");
@@ -3868,44 +3917,36 @@
     elements.keepMineConflictButton?.addEventListener("click", resolveRecordConflictsKeepingMine);
     elements.useTheirsConflictButton?.addEventListener("click", resolveRecordConflictsUsingTheirs);
 
-    const renderMediaAfterSearchInput = debounce(render);
-    const renderCampaignsAfterSearchInput = debounce(render);
-    const renderTagsAfterSearchInput = debounce(render);
+    const renderMediaAfterSearchInput = debounce(renderMediaList);
+    const renderCampaignsAfterSearchInput = debounce(renderCampaigns);
+    const renderTagsAfterSearchInput = debounce(renderTags);
     const renderGlobalSearchAfterInput = debounce(() => renderGlobalSearch(), GLOBAL_SEARCH_DELAY);
 
     // Dynamic auto-resizing of textareas to fit content (max 15 lines via CSS max-height: 24em)
     const resizeObserver = new MutationObserver((mutations) => {
-      mutations.forEach((mutation) => {
-        mutation.addedNodes.forEach((node) => {
-          if (node.nodeType === Node.ELEMENT_NODE) {
-            const textareas = node.querySelectorAll ? node.querySelectorAll("textarea") : [];
-            textareas.forEach((ta) => {
-              if (ta.style.position !== "fixed") {
-                autoResizeTextarea(ta);
-              }
-            });
-            if (node.tagName === "TEXTAREA" && node.style.position !== "fixed") {
-              autoResizeTextarea(node);
-            }
+      const added = new Set();
+      for (const mutation of mutations) {
+        for (const node of mutation.addedNodes) {
+          if (node.nodeType !== Node.ELEMENT_NODE || !node.isConnected) continue;
+          if (node.tagName === "TEXTAREA") added.add(node);
+          else if (node.childElementCount) {
+            for (const textarea of node.querySelectorAll("textarea")) added.add(textarea);
           }
-        });
-      });
+        }
+      }
+      resizeTextareas([...added].filter((textarea) => textarea.style.position !== "fixed"));
     });
     resizeObserver.observe(document.body, { childList: true, subtree: true });
 
     document.addEventListener("input", (event) => {
       if (event.target && event.target.tagName === "TEXTAREA" && event.target.style.position !== "fixed") {
-        autoResizeTextarea(event.target);
+        resizeTextareas([event.target]);
       }
     });
 
     // Also run on any pre-existing textareas
     setTimeout(() => {
-      document.querySelectorAll("textarea").forEach((ta) => {
-        if (ta.style.position !== "fixed") {
-          autoResizeTextarea(ta);
-        }
-      });
+      resizeTextareas([...document.querySelectorAll("textarea")].filter((textarea) => textarea.style.position !== "fixed"));
     }, 0);
 
     bindExtraSubnav();
@@ -4042,7 +4083,7 @@
       const button = event.target.closest("[data-app-tab]");
       if (!button) return;
       state.selectedAppTab = button.dataset.appTab || "calendar";
-      render();
+      render({ switchingTabs: true });
       button.focus({ preventScroll: true });
       requestAnimationFrame(() => alignTabStrip(elements.appTabs, button));
       window.scrollTo({ top: 0, left: 0 });
@@ -5211,7 +5252,6 @@
         state.lastServerRevision = Number(response.headers.get("X-State-Revision")) || state.lastServerRevision;
         state.filePath = response.headers.get("X-File-Path") || state.filePath;
         state.mediaDir = response.headers.get("X-Media-Dir") || state.mediaDir;
-        await cacheCurrentState(pendingOutbox, { stateUnchanged: true });
         if (state.recordConflicts?.length) showRecordConflictNotification(state.recordConflicts);
         else if (pendingOutbox.length) markSaved(SAVE_STATE.local);
         else markSaved(SAVE_STATE.synced);
@@ -5416,9 +5456,17 @@
     return aiCurrencyCodesCache;
   }
 
+  let currencyNames;
+  let currencyNamesLocale;
+
   function aiCurrencyName(code) {
     try {
-      return new Intl.DisplayNames([getLocale()], { type: "currency" }).of(code) || code;
+      const locale = getLocale();
+      if (locale !== currencyNamesLocale || !currencyNames) {
+        currencyNames = new Intl.DisplayNames([locale], { type: "currency" });
+        currencyNamesLocale = locale;
+      }
+      return currencyNames.of(code) || code;
     } catch {
       return code;
     }
@@ -6007,27 +6055,30 @@
     };
   }
 
-  function render() {
+  const renderedListTabs = new Map();
+
+  function render({ switchingTabs = false } = {}) {
+    // A regular render can change shared controls, settings or taxonomy on any tab.
+    if (!switchingTabs) renderedListTabs.clear();
     renderGlobalSearch();
     renderAppTabs();
     renderProjectLinksMenu();
 
-    // The add forms' lists (statuses, campaigns) follow edits made elsewhere.
-    Object.values(sectionPages).forEach((page) => page.renderForm());
     const activeTab = state.selectedAppTab || "calendar";
-    if (activeTab === "pipeline") {
-      renderSectionPage("mk");
-    } else if (activeTab === "programs") {
-      renderSectionPage("po");
-    } else if (activeTab === "funding") {
-      renderSectionPage("fu");
-      renderFundingRounds();
+    const section = { pipeline: "mk", programs: "po", funding: "fu" }[activeTab];
+    if (section) {
+      const stamp = `${derivedDataRevision}|${todayDate()}`;
+      if (renderedListTabs.get(section) !== stamp) {
+        renderSectionPage(section);
+        if (section === "fu") renderFundingRounds();
+        renderedListTabs.set(section, stamp);
+      }
     } else if (activeTab === "calendar") {
       renderCalendarTab();
     } else if (activeTab === "company") {
       companyPage()?.render();
     } else if (activeTab === "extra" || ["ai", "media", "feedback", "campaigns", "tags", "research", "prompts"].includes(activeTab)) {
-      renderExtraTab();
+      renderExtraTab({ switchingTabs });
     }
 
     applyPanelCollapseState();
@@ -6142,7 +6193,7 @@
     });
   }
 
-  function renderExtraTab() {
+  function renderExtraTab({ switchingTabs = false } = {}) {
     const activeSubTab = state.selectedExtraSubTab || "ai";
 
     const subnavBtns = document.querySelectorAll(".extra-subnav-btn[data-extra-tab]");
@@ -6176,7 +6227,12 @@
     if (promptsSubpage) promptsSubpage.style.display = activeSubTab === "prompts" ? "" : "none";
 
     document.documentElement.setAttribute("data-active-app-tab", activeSubTab);
+    if (activeSubTab !== "prompts") promptsPageInstance?.deactivate?.();
 
+    // These lists use local state. Other Extra pages also read live or shared data.
+    const localList = ["media", "feedback", "research"].includes(activeSubTab);
+    const stamp = localList ? `${derivedDataRevision}|${todayDate()}` : "";
+    if (localList && switchingTabs && renderedListTabs.get(activeSubTab) === stamp) return;
     if (activeSubTab === "ai") {
       renderAiGroups();
       renderAiFlow();
@@ -6201,7 +6257,8 @@
     }
     if (EXTRA_COUNTS[activeSubTab]) setExtraCount(activeSubTab, EXTRA_COUNTS[activeSubTab]());
     renderExtraOptionEditors(activeSubTab);
-    setTimeout(() => autoResizeAllModalTextareas(), 0);
+    if (localList) renderedListTabs.set(activeSubTab, stamp);
+    setTimeout(() => autoResizeAllModalTextareas(elements.extraView), 0);
   }
 
   // On a phone the app tabs and Extra tabs are horizontal strips. Put the
@@ -6228,7 +6285,7 @@
     const activeTab = state.selectedAppTab || "calendar";
     const activeAttr = activeTab === "extra" ? (state.selectedExtraSubTab || "ai") : activeTab;
     document.documentElement.setAttribute("data-active-app-tab", activeAttr);
-    if (activeTab !== "extra" || activeAttr !== "prompts") promptsPageInstance?.deactivate?.();
+    if (activeTab !== "extra") promptsPageInstance?.deactivate?.();
 
     elements.appTabs.querySelectorAll("[data-app-tab]").forEach((button) => {
       const isActive = button.dataset.appTab === activeTab;
@@ -6245,10 +6302,6 @@
       view.classList.toggle("active", isActive);
       view.hidden = !isActive;
     });
-
-    if (activeTab === "extra") {
-      renderExtraTab();
-    }
   }
 
   // ---- Feedback blocks ------------------------------------------------------
@@ -6511,10 +6564,20 @@
       .slice()
       .sort((a, b) => campaignStatusWeight(a.status) - campaignStatusWeight(b.status) || String(a.startDate || "").localeCompare(String(b.startDate || "")) || a.name.localeCompare(b.name));
     const paged = getManagerPageItems(ordered, "campaignPage");
+    const recordsByCampaign = new Map();
+    for (const [key, records] of [["targets", state.items], ["programs", state.programs], ["funding", state.funding]]) {
+      for (const record of records) {
+        if (!record.campaignId) continue;
+        let group = recordsByCampaign.get(record.campaignId);
+        if (!group) recordsByCampaign.set(record.campaignId, group = { targets: [], programs: [], funding: [] });
+        group[key].push(record);
+      }
+    }
 
     elements.campaignList.innerHTML = paged
       .map((campaign) => {
-        const linkedCount = countCampaignItems(campaign.id);
+        const linkedRecords = recordsByCampaign.get(campaign.id) || { targets: [], programs: [], funding: [] };
+        const linkedCount = linkedRecords.targets.length + linkedRecords.programs.length + linkedRecords.funding.length;
         const isEditing = state.editingCampaignId === campaign.id;
 
         if (isEditing) {
@@ -6576,7 +6639,7 @@
                   </div>
                 </div>
               </div>
-              ${renderCampaignTargetsSection(campaign)}
+              ${renderCampaignTargetsSection(campaign, linkedRecords)}
             </article>
           `;
         }
@@ -6632,7 +6695,7 @@
                 <div class="block-content tag-pill-list">${(campaign.tags || []).map((t) => `<span class="tag-pill tag-pill-readonly"${tagTooltipAttrs(t)}>${escapeHtml(t)}</span>`).join("")}</div>
               </div>` : ""}
             </div>
-            ${renderCampaignTargetsSection(campaign)}
+            ${renderCampaignTargetsSection(campaign, linkedRecords)}
           </article>
         `;
       })
@@ -6640,10 +6703,10 @@
     renderManagerPagination(elements.campaignPagination, ordered.length, "campaignPage");
   }
 
-  function renderCampaignTargetsSection(campaign) {
+  function renderCampaignTargetsSection(campaign, records) {
     const id = `campaign-targets:${campaign.id}`;
     const expanded = isLinkedTargetSectionExpanded(id);
-    const allTargets = getCampaignItems(campaign.id);
+    const allTargets = records.targets;
     const filtered = allTargets.filter((item) => {
       if (state.campaignTargetStatusFilter.length > 0 && !state.campaignTargetStatusFilter.includes(Statuses.groupOf(item.status))) return false;
       if (state.campaignTargetPriorityFilter.length > 0 && !state.campaignTargetPriorityFilter.includes(item.priority)) return false;
@@ -6684,8 +6747,8 @@
 
     const countLabel = hasActiveFilters ? `${filtered.length}/${allTargets.length}` : `${allTargets.length}`;
 
-    const programRecords = state.programs.filter((program) => program.campaignId === campaign.id);
-    const fundingRecords = state.funding.filter((funding) => funding.campaignId === campaign.id);
+    const programRecords = records.programs;
+    const fundingRecords = records.funding;
     const renderManagerCampaignList = (records, owner, emptyText) => records.length
       ? `<div class="linked-target-list">${records.map((record) => {
           return `<button class="linked-target-item linked-target-main" type="button" data-manager-open="${owner}" data-id="${escapeAttribute(record.id)}">
@@ -6938,13 +7001,14 @@
       </nav>`;
   }
 
-  function renderTagUsageGroup({ tagId, group, title, items, emptyText, renderItems }) {
+  function renderTagUsageGroup({ tagId, group, title, items, sort, emptyText, renderItems }) {
     const id = `tag-${group}:${tagId}`;
     const expanded = isLinkedTargetSectionExpanded(id);
     const total = items.length;
     const page = tagUsagePage(tagId, group, total);
     const start = (page - 1) * TAG_USAGE_PAGE_SIZE;
-    const pageItems = items.slice(start, start + TAG_USAGE_PAGE_SIZE);
+    const orderedItems = expanded && sort ? items.slice().sort(sort) : items;
+    const pageItems = expanded ? orderedItems.slice(start, start + TAG_USAGE_PAGE_SIZE) : [];
     return `
       <div class="linked-target-section ${expanded ? "expanded" : "collapsed"}">
         <button
@@ -6976,13 +7040,8 @@
           </button>`;
         }).join("")}</div>`;
     };
-    const campaigns = record.campaigns.slice().sort((a, b) => a.name.localeCompare(b.name));
-    const feedback = record.feedback
-      .slice()
-      .sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")) || a.title.localeCompare(b.title));
-    const media = record.media
-      .slice()
-      .sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")) || a.title.localeCompare(b.title));
+    const byUpdated = (a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
+    const byUpdatedAndTitle = (a, b) => byUpdated(a, b) || a.title.localeCompare(b.title);
     const renderCampaignItems = (items) => items.length
       ? `<div class="linked-target-list">${items.map((campaign) => `
           <div class="linked-target-item">
@@ -7002,16 +7061,14 @@
             </span>
           </div>`).join("")}</div>`
       : `<div class="linked-target-empty">${escapeHtml(t("app.renderTagUsageSections.noFeedbackUsesThisTag"))}</div>`;
-    const targets = record.targets.slice().sort(compareItems);
-    const programs = record.programs.slice().sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
-    const funding = record.funding.slice().sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
     return `
       <div class="tag-usage-grid">
         ${renderTagUsageGroup({
           tagId: record.id,
           group: "targets",
           title: t("sections.mk.name"),
-          items: targets,
+          items: record.targets,
+          sort: compareItems,
           emptyText: t("app.renderTagUsageSections.noTargetsUseThisTag"),
           renderItems: (items) => `<div class="linked-target-list">${items.map(renderLinkedTargetItem).join("")}</div>`,
         })}
@@ -7019,7 +7076,8 @@
           tagId: record.id,
           group: "programs",
           title: t("app.renderTagUsageSections.programs"),
-          items: programs,
+          items: record.programs,
+          sort: byUpdated,
           emptyText: t("app.renderTagUsageSections.noProgramsUseThisTag"),
           renderItems: (items) => renderManagerRecords(items, "program", t("app.renderTagUsageSections.noProgramsUseThisTag")),
         })}
@@ -7027,7 +7085,8 @@
           tagId: record.id,
           group: "funding",
           title: t("ui.common.funding"),
-          items: funding,
+          items: record.funding,
+          sort: byUpdated,
           emptyText: t("app.renderTagUsageSections.noFundingRecordsUseThis"),
           renderItems: (items) => renderManagerRecords(items, "funding", t("app.renderTagUsageSections.noFundingRecordsUseThis")),
         })}
@@ -7035,7 +7094,8 @@
           tagId: record.id,
           group: "media",
           title: t("app.renderTagUsageSections.media"),
-          items: media,
+          items: record.media,
+          sort: byUpdatedAndTitle,
           emptyText: t("app.renderTagUsageSections.noMediaUsesThisTag"),
           renderItems: (items) => renderLinkedMediaList(items, t("app.renderTagUsageSections.noMediaUsesThisTag")),
         })}
@@ -7043,7 +7103,8 @@
           tagId: record.id,
           group: "campaigns",
           title: t("ui.common.campaigns"),
-          items: campaigns,
+          items: record.campaigns,
+          sort: (a, b) => a.name.localeCompare(b.name),
           emptyText: t("app.renderTagUsageSections.noCampaignsUseThisTag"),
           renderItems: renderCampaignItems,
         })}
@@ -7051,7 +7112,8 @@
           tagId: record.id,
           group: "feedback",
           title: t("app.renderTagUsageSections.feedback"),
-          items: feedback,
+          items: record.feedback,
+          sort: byUpdatedAndTitle,
           emptyText: t("app.renderTagUsageSections.noFeedbackUsesThisTag"),
           renderItems: renderFeedbackItems,
         })}
@@ -7339,7 +7401,6 @@
   }
 
   function renderAiGroups() {
-    renderAiFlow();
     renderAiRate();
     maybeRefreshAiRate();
     if (!elements.aiGroups) return;
@@ -7971,11 +8032,16 @@
   // block is the journey (someone stopped or hesitated) plus bug reports.
   function renderFeedbackSummary() {
     const items = state.feedbackItems;
-    const needsReview = items.filter((item) => item.status === "new" || item.status === "reviewing").length;
     const evidence = Options.list("feedbackEvidence").map((option) => option.id);
     const strong = new Set(evidence.slice(Math.floor(evidence.length / 2)));
-    const strongEvidence = items.filter((item) => strong.has(item.evidenceLevel)).length;
-    const blockers = items.filter((item) => item.type === "bug-report" || ["objection", "onboarding-friction"].includes(item.type)).length;
+    let needsReview = 0;
+    let strongEvidence = 0;
+    let blockers = 0;
+    for (const item of items) {
+      if (item.status === "new" || item.status === "reviewing") needsReview += 1;
+      if (strong.has(item.evidenceLevel)) strongEvidence += 1;
+      if (item.type === "bug-report" || item.type === "objection" || item.type === "onboarding-friction") blockers += 1;
+    }
 
     if (elements.feedbackTotalCount) elements.feedbackTotalCount.textContent = String(items.length);
     if (elements.feedbackNeedsReviewCount) elements.feedbackNeedsReviewCount.textContent = String(needsReview);
@@ -10339,6 +10405,8 @@
         available: true,
         loadToken: 0,
         timeline: [],
+        timelineEntries: null,
+        timelineRecord: null,
         // The pane rebuilds its whole innerHTML on every click, so a native
         // <details> open state would be lost each time. What is unfolded lives
         // here instead: entries start closed and days start open, which is why
@@ -10354,6 +10422,8 @@
         // every re-render would mean re-running the LCS for the whole timeline
         // each time a caret is clicked.
         diffStats: new Map(),
+        diffRows: new Map(),
+        renderedDiffRows: new Set(),
         compare: [],
         restorable: new Map(),
       };
@@ -10371,12 +10441,16 @@
     paneState.total = 0;
     paneState.available = true;
     paneState.timeline = [];
+    paneState.timelineEntries = null;
+    paneState.timelineRecord = null;
     paneState.expandedEntries.clear();
     paneState.collapsedDays.clear();
     paneState.gapReveals.clear();
     paneState.wrapFields.clear();
     paneState.previewable.clear();
     paneState.diffStats.clear();
+    paneState.diffRows.clear();
+    paneState.renderedDiffRows.clear();
     paneState.compare = [];
     paneState.restorable.clear();
   }
@@ -10422,6 +10496,7 @@
       // Session coalescing means a reload can extend the newest entry rather
       // than add one, so cached line counts keyed by entry id can be stale.
       paneState.diffStats.clear();
+      paneState.diffRows.clear();
     } catch (error) {
       if (paneState.loadToken !== token) return;
       paneState.status = "error";
@@ -10438,6 +10513,7 @@
     const view = HISTORY_PANES[paneId];
     const paneState = getHistoryPaneState(paneId);
     const record = view.findRecord(paneState.recordId);
+    if (paneState.timelineEntries === paneState.entries && paneState.timelineRecord === record) return paneState.timeline;
 
     const activities = [];
     if (view.timeline) {
@@ -10449,7 +10525,10 @@
       }
     }
 
-    return historyTimeline.buildTimeline(paneState.entries, { record, activities });
+    paneState.timeline = historyTimeline.buildTimeline(paneState.entries, { record, activities });
+    paneState.timelineEntries = paneState.entries;
+    paneState.timelineRecord = record;
+    return paneState.timeline;
   }
 
   // `root` is the version of the record the path was read against, so a key
@@ -10504,17 +10583,22 @@
     if (!pane || !view) return;
     const paneState = getHistoryPaneState(paneId);
     paneState.restorable.clear();
+    paneState.previewable.clear();
+    paneState.renderedDiffRows.clear();
 
     if (!paneState.recordId) {
+      paneState.diffRows.clear();
       pane.innerHTML = `<div class="record-history-empty">`
         + `${escapeHtml(t("app.renderRecordHistoryPane.saveThisRecordFirstIts"))}</div>`;
       return;
     }
     if (paneState.status === "loading") {
+      paneState.diffRows.clear();
       pane.innerHTML = `<div class="record-history-empty">${escapeHtml(t("app.renderRecordHistoryPane.loadingHistory"))}</div>`;
       return;
     }
     if (paneState.status === "error") {
+      paneState.diffRows.clear();
       pane.innerHTML = `<div class="record-history-empty record-history-error">`
         + `${tHtml("app.renderRecordHistoryPane.couldNotLoadTheHistory", { error: escapeHtml(paneState.error) })}</div>`
         + `<div class="record-history-head-actions">`
@@ -10523,6 +10607,7 @@
       return;
     }
     if (!paneState.available) {
+      paneState.diffRows.clear();
       pane.innerHTML = `<div class="record-history-empty">`
         + `${t("app.renderRecordHistoryPane.thisDatabaseWasWrittenBefore")} `
         + `${escapeHtml(t("app.renderRecordHistoryPane.editsFromNowOnWill"))}</div>`;
@@ -10566,6 +10651,9 @@
     }
 
     pane.innerHTML = parts.join("");
+    for (const key of paneState.diffRows.keys()) {
+      if (!paneState.renderedDiffRows.has(key)) paneState.diffRows.delete(key);
+    }
   }
 
   // The app's time zone, so a change made late in the evening lands on the day it
@@ -10659,6 +10747,54 @@
       + `</div>`;
   }
 
+  function renderHistoryEntryBody(paneId, item) {
+    if (item.kind === "activity") {
+      const activity = item.activity;
+      const statusAfter = activity.statusAfter ? getStatusLabel(activity.statusAfter) : "";
+      const blocks = [
+        activity.outcome ? [t("app.renderHistoryActivityItem.outcome"), activity.outcome] : null,
+        activity.nextAction ? [t("ui.common.nextAction"), activity.nextAction] : null,
+        activity.notes ? [t("app.renderHistoryActivityItem.note"), activity.notes] : null,
+      ].filter(Boolean);
+      const meta = statusAfter ? t("app.renderHistoryActivityItem.status", { statusAfter }) : "";
+      return `${meta ? `<div class="record-history-session">${escapeHtml(meta)}</div>` : ""}`
+        + blocks.map(([label, text]) => `<div class="record-history-activity-block">`
+          + `<strong>${escapeHtml(label)}</strong><br>${escapeHtml(text)}</div>`).join("");
+    }
+
+    const entry = item.entry;
+    const notes = [];
+    if (entry.label) {
+      notes.push(`<div class="record-history-entry-label">${escapeHtml(entry.label)}</div>`);
+    }
+    if (entry.sessionStartedAt && entry.sessionStartedAt !== entry.changedAt) {
+      notes.push(`<div class="record-history-session">${escapeHtml(t("app.renderHistoryItem.groupedEditsFrom"))} `
+        + `${escapeHtml(formatTimestamp(entry.sessionStartedAt))} to `
+        + `${escapeHtml(formatTimestamp(entry.changedAt))}</div>`);
+    }
+
+    let body = "";
+    if (item.kind === "move") {
+      body = `<div class="record-history-note">`
+        + (item.toBin
+          ? t("app.renderHistoryItem.theRecordWasPutIn")
+          : t("app.renderHistoryItem.theRecordWasTakenOut"))
+        + `</div>`;
+    } else if (entry.event === "deleted") {
+      body = `<div class="record-history-note">`
+        + `${escapeHtml(t("app.renderHistoryItem.theRecordWasRemovedIts"))}</div>`;
+    } else if ((entry.fields || []).length === 0) {
+      body = entry.event === "created"
+        ? `<div class="record-history-note">${escapeHtml(t("app.renderHistoryItem.theRecordWasCreated"))}</div>`
+        : `<div class="record-history-note">${escapeHtml(t("app.renderHistoryItem.noFieldValuesWereRecorded"))}</div>`;
+    } else {
+      body = entry.fields
+        .map((field) => renderHistoryFieldBlock(paneId, `e${entry.entryId}`, field, item.stateAfter || item.stateBefore))
+        .join("");
+    }
+    return notes.join("") + body;
+  }
+
   function renderHistoryItem(paneId, item) {
     if (item.kind === "activity") return renderHistoryActivityItem(paneId, item);
 
@@ -10692,35 +10828,7 @@
       badges.push(`<span class="record-history-badge">${escapeHtml(entry.actor)}</span>`);
     }
 
-    const notes = [];
-    if (entry.label) {
-      notes.push(`<div class="record-history-entry-label">${escapeHtml(entry.label)}</div>`);
-    }
-    if (entry.sessionStartedAt && entry.sessionStartedAt !== entry.changedAt) {
-      notes.push(`<div class="record-history-session">${escapeHtml(t("app.renderHistoryItem.groupedEditsFrom"))} `
-        + `${escapeHtml(formatTimestamp(entry.sessionStartedAt))} to `
-        + `${escapeHtml(formatTimestamp(entry.changedAt))}</div>`);
-    }
-
-    let body = "";
-    if (item.kind === "move") {
-      body = `<div class="record-history-note">`
-        + (item.toBin
-          ? t("app.renderHistoryItem.theRecordWasPutIn")
-          : t("app.renderHistoryItem.theRecordWasTakenOut"))
-        + `</div>`;
-    } else if (entry.event === "deleted") {
-      body = `<div class="record-history-note">`
-        + `${escapeHtml(t("app.renderHistoryItem.theRecordWasRemovedIts"))}</div>`;
-    } else if ((entry.fields || []).length === 0) {
-      body = entry.event === "created"
-        ? `<div class="record-history-note">${escapeHtml(t("app.renderHistoryItem.theRecordWasCreated"))}</div>`
-        : `<div class="record-history-note">${escapeHtml(t("app.renderHistoryItem.noFieldValuesWereRecorded"))}</div>`;
-    } else {
-      body = entry.fields
-        .map((field) => renderHistoryFieldBlock(paneId, `e${entry.entryId}`, field, item.stateAfter || item.stateBefore))
-        .join("");
-    }
+    const body = open ? renderHistoryEntryBody(paneId, item) : "";
 
     return `
       <details class="record-history-entry record-history-entry-${escapeAttribute(item.kind === "move" ? "move" : entry.event)}${selected ? " is-comparing" : ""}" data-history-entry="${escapeAttribute(item.key)}"${open ? " open" : ""}>
@@ -10731,10 +10839,7 @@
           ${renderHistoryEntryDigest(paneId, item)}
           <button class="small-btn secondary-button record-history-compare-btn${selected ? " is-active" : ""}" type="button" data-history-compare="${escapeAttribute(item.key)}">${selected ? t("app.renderHistoryItem.selected") : t("app.renderHistoryItem.compare")}</button>
         </summary>
-        <div class="record-history-entry-body">
-          ${notes.join("")}
-          ${body}
-        </div>
+        <div class="record-history-entry-body" data-rendered="${open}">${body}</div>
       </details>`;
   }
 
@@ -10785,6 +10890,17 @@
       : { added: 0, removed: 0, changed: false };
     paneState.diffStats.set(fieldKey, stats);
     return stats;
+  }
+
+  function historyDiffRows(paneId, fieldKey, beforeText, afterText) {
+    const paneState = getHistoryPaneState(paneId);
+    let rows = paneState.diffRows.get(fieldKey);
+    if (!rows) {
+      rows = globalThis.RecordHistoryDiff.diffLines(beforeText, afterText);
+      paneState.diffRows.set(fieldKey, rows);
+    }
+    paneState.renderedDiffRows.add(fieldKey);
+    return rows;
   }
 
   // What one collapsed entry says about itself. A status move is the fact worth
@@ -10860,7 +10976,6 @@
     const open = paneState.expandedEntries.has(item.key);
     const activity = item.activity;
     const statusAfter = activity.statusAfter ? getStatusLabel(activity.statusAfter) : "";
-    const meta = [statusAfter ? t("app.renderHistoryActivityItem.status", { statusAfter }) : ""].filter(Boolean);
     const blocks = [
       activity.outcome ? [t("app.renderHistoryActivityItem.outcome"), activity.outcome] : null,
       activity.nextAction ? [t("ui.common.nextAction"), activity.nextAction] : null,
@@ -10872,6 +10987,7 @@
         + `<span class="record-history-digest-status-after">${escapeHtml(statusAfter)}</span></span>`
       : `<span class="record-history-digest-fields">${escapeHtml(t("app.counts.note", { count: blocks.length }))}</span>`;
     const event = [timelineTypeLabel(activity.type), activity.title].filter(Boolean).join(": ") || t("app.getProgramActivityTypeLabel.otherType");
+    const body = open ? renderHistoryEntryBody(paneId, item) : "";
 
     return `
       <details class="record-history-entry record-history-entry-activity" data-history-entry="${escapeAttribute(item.key)}"${open ? " open" : ""}>
@@ -10883,11 +10999,7 @@
           </div>
           <div class="record-history-digest">${digest}</div>
         </summary>
-        <div class="record-history-entry-body">
-          ${meta.length ? `<div class="record-history-session">${escapeHtml(meta.join(" · "))}</div>` : ""}
-          ${blocks.map(([label, text]) => `<div class="record-history-activity-block">`
-            + `<strong>${escapeHtml(label)}</strong><br>${escapeHtml(text)}</div>`).join("")}
-        </div>
+        <div class="record-history-entry-body" data-rendered="${open}">${body}</div>
       </details>`;
   }
 
@@ -10972,7 +11084,7 @@
     if (!diff) {
       return modes + `<pre class="record-history-plain">${escapeHtml(afterText)}</pre>`;
     }
-    const rows = diff.diffLines(beforeText, afterText);
+    const rows = historyDiffRows(paneId, fieldKey, beforeText, afterText);
     const grouped = diff.groupHunks(rows, { contextLines: HISTORY_DIFF_CONTEXT_LINES });
     if (grouped.unchanged) {
       return modes + `<div class="record-history-note">${escapeHtml(t("app.renderHistoryTextDiff.noVisibleDifferenceInThis"))}</div>`;
@@ -11428,8 +11540,23 @@
     if (target.matches("details.record-history-entry")) {
       const key = target.dataset.historyEntry;
       if (!key) return;
-      if (target.open) paneState.expandedEntries.add(key);
-      else paneState.expandedEntries.delete(key);
+      if (target.open) {
+        paneState.expandedEntries.add(key);
+        const body = target.querySelector(".record-history-entry-body");
+        if (body && body.dataset.rendered !== "true") {
+          const item = paneState.timeline.find((entry) => entry.key === key);
+          if (item) {
+            body.innerHTML = renderHistoryEntryBody(paneId, item);
+            body.dataset.rendered = "true";
+          }
+        }
+      } else {
+        paneState.expandedEntries.delete(key);
+        const prefix = `${key}::`;
+        for (const fieldKey of paneState.diffRows.keys()) {
+          if (fieldKey.startsWith(prefix)) paneState.diffRows.delete(fieldKey);
+        }
+      }
       return;
     }
     if (target.matches("details.record-history-day")) {
@@ -12717,7 +12844,6 @@
       if (response.status === 304) {
         state.apiReady = true;
         state.lastServerRevision = Number(response.headers.get("X-State-Revision")) || state.lastServerRevision;
-        await cacheCurrentState(pendingOutbox, { stateUnchanged: true });
         if (state.recordConflicts?.length) showRecordConflictNotification(state.recordConflicts);
         else if (pendingOutbox.length) markSaved(SAVE_STATE.local);
         else markSaved(SAVE_STATE.synced);
@@ -13204,7 +13330,7 @@
       const previousCollection = acknowledgedPatchSnapshot.collections[section];
       const currentCollection = current.collections[section];
       // A collection the startup has not saved yet is empty.
-      const recordsById = new Map((trackerState[section] || []).map((record) => [String(record.id), record]));
+      const records = trackerState[section] || [];
       const blockedIds = blockedRecordIds(section);
 
       previousCollection.ids.forEach((id) => {
@@ -13224,7 +13350,7 @@
             type: "upsert",
             section,
             id,
-            value: recordsById.get(id),
+            value: records[position],
             // A record this client has never seen from the server is new, and a
             // base of 0 tells the server to expect it not to exist yet.
             baseRevision: getRecordBaseRevision(section, id),
@@ -13366,32 +13492,32 @@
 
   function findCampaign(id) {
     if (id === undefined || id === null) return undefined;
-    return getIdIndex(state.campaigns).get(id);
+    return getIdIndex(state.campaigns).get(String(id));
   }
 
   function findDailyLink(id) {
     if (id === undefined || id === null) return undefined;
-    return getIdIndex(state.dailyLinks).get(id);
+    return getIdIndex(state.dailyLinks).get(String(id));
   }
 
   function findAiAccount(id) {
     if (id === undefined || id === null) return undefined;
-    return getIdIndex(state.aiAccounts).get(id);
+    return getIdIndex(state.aiAccounts).get(String(id));
   }
 
   function findAiFlowItem(id) {
     if (id === undefined || id === null) return undefined;
-    return getIdIndex(state.aiFlow).get(id);
+    return getIdIndex(state.aiFlow).get(String(id));
   }
 
   function findFeedbackItem(id) {
     if (id === undefined || id === null) return undefined;
-    return getIdIndex(state.feedbackItems).get(id);
+    return getIdIndex(state.feedbackItems).get(String(id));
   }
 
   function findMediaItem(id) {
     if (id === undefined || id === null) return undefined;
-    return getIdIndex(state.mediaItems).get(id);
+    return getIdIndex(state.mediaItems).get(String(id));
   }
 
   function getCampaignName(id) {
@@ -13402,10 +13528,6 @@
     return state.items.filter((item) => item.campaignId === id).length
       + state.programs.filter((item) => item.campaignId === id).length
       + state.funding.filter((item) => item.campaignId === id).length;
-  }
-
-  function getCampaignItems(id) {
-    return state.items.filter((item) => item.campaignId === id);
   }
 
   function campaignStatusWeight(status) {
@@ -13938,7 +14060,7 @@
 
   function findItem(id) {
     if (id === undefined || id === null) return undefined;
-    return getIdIndex(state.items).get(id);
+    return getIdIndex(state.items).get(String(id));
   }
 
   // The next date of a repeating target. Months are clamped to the month's last
@@ -13990,12 +14112,6 @@
       state.items.unshift(nextItem);
       item.hasRepeated = true;
     }
-  }
-
-  // Midnight of today on the same wall-clock scale as dateWeight(), so the two
-  // compare directly.
-  function startOfToday() {
-    return new Date(Dates.wallClockValue(todayDate()));
   }
 
   // A sort key for a stored date and time. It reads the wall clock as if it
@@ -14219,33 +14335,19 @@
     return raw.replace(/["\\]/g, "\\$&");
   }
 
-  function autoResizeTextarea(textarea) {
-    if (!textarea) return;
-    if (
-      textarea.id === "modalNotesInput" ||
-      textarea.id === "modalProgNotes" ||
-      textarea.id === "modalFundingNotes" ||
-      textarea.id === "mediaDocumentInput" ||
-      textarea.id === "promptMarkdownTextarea"
-    ) {
-      return;
-    }
-    // If hidden (e.g. inactive tab or hidden modal), skip resizing to avoid 0px collapse
-    if (textarea.offsetParent === null && textarea.offsetWidth === 0 && textarea.offsetHeight === 0) {
-      return;
-    }
-    textarea.style.height = "auto";
-    const minHeight = textarea.rows ? Math.max(44, textarea.rows * 20 + 16) : 44;
-    const computedHeight = Math.max(minHeight, textarea.scrollHeight);
-    textarea.style.height = `${computedHeight}px`;
+  const FIXED_HEIGHT_TEXTAREAS = new Set(["modalNotesInput", "modalProgNotes", "modalFundingNotes", "mediaDocumentInput", "promptMarkdownTextarea"]);
+
+  function resizeTextareas(textareas) {
+    const visible = textareas.filter((ta) => !FIXED_HEIGHT_TEXTAREAS.has(ta.id)
+      && (ta.offsetParent !== null || ta.offsetWidth || ta.offsetHeight));
+    // Reset all heights first, so the browser lays out the form once before measuring.
+    for (const ta of visible) ta.style.height = "auto";
+    const heights = visible.map((ta) => Math.max(44, ta.rows * 20 + 16, ta.scrollHeight));
+    visible.forEach((ta, index) => { ta.style.height = `${heights[index]}px`; });
   }
 
-  function autoResizeAllModalTextareas(root) {
-    const scope = root || document;
-    const textareas = scope.querySelectorAll(
-      "textarea.auto-expand-field, .metadata-form-grid textarea, .program-update-form-grid textarea, .extra-param-row textarea, .modal-card-manager-notes textarea, .manager-form-v2 textarea, .manager-card textarea, .editing-card textarea, textarea"
-    );
-    textareas.forEach((ta) => autoResizeTextarea(ta));
+  function autoResizeAllModalTextareas(root = document) {
+    if (root) resizeTextareas([...root.querySelectorAll("textarea")]);
   }
 
   async function navigateToMedia(mediaId) {
@@ -14356,7 +14458,7 @@
       const extraSubnavBtn = event.target.closest("[data-extra-tab]");
       if (!extraSubnavBtn) return;
       state.selectedExtraSubTab = extraSubnavBtn.dataset.extraTab;
-      renderExtraTab();
+      renderExtraTab({ switchingTabs: true });
       extraSubnavBtn.focus({ preventScroll: true });
       requestAnimationFrame(() => alignTabStrip(document.querySelector(".extra-subnav-links"), extraSubnavBtn));
       window.scrollTo({ top: 0, left: 0 });
