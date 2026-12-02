@@ -91,13 +91,15 @@ test("a missing stylesheet import stays missing until it appears, then changes t
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "tracker-static-missing-css-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const publicDir = path.join(root, "public");
+  const alias = path.join(root, "public-alias");
   const contentDir = path.join(root, "content");
   fs.mkdirSync(path.join(publicDir, "styles"), { recursive: true });
   fs.mkdirSync(contentDir);
-  const stylesFile = path.join(publicDir, "styles.css");
+  fs.symlinkSync(publicDir, alias, "junction");
+  const stylesFile = path.join(alias, "styles.css");
   fs.writeFileSync(stylesFile, '@import url("./styles/missing.css");');
 
-  const handler = createStaticHandler({ publicDir, contentDir, sendBody: (res, body, status, headers) => {
+  const handler = createStaticHandler({ publicDir: alias, contentDir, sendBody: (res, body, status, headers) => {
     res.writeHead(status, headers);
     res.end(body);
   }, sendNotModified: (res, headers) => {
