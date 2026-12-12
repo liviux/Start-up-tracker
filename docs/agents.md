@@ -10,7 +10,7 @@ The tracker talks to agents over the [Agent Client Protocol](https://agentclient
 
 ## Before you start
 
-Agents can read and change files and run commands on this computer with your user account's rights. The tracker gives an agent no file or terminal access of its own, and it runs the agent in a working folder inside the data folder, but that folder is not a sandbox: the agent's own tools can reach anything your account can. Pick the permission policy (below) with that in mind; [AI agents and safety](agent-safety.md) explains the risks and the choices.
+By default, agents can read and change files and run commands on this computer with your user account's rights. The tracker gives an agent no file or terminal access of its own, and it runs the agent in a working folder inside the data folder, but that folder is not a sandbox: the agent's own tools can reach anything your account can. Pick the permission policy (below) with that in mind; [AI agents and safety](agent-safety.md) explains the risks and the choices.
 
 ## Setting up an agent
 
@@ -133,3 +133,19 @@ The agent reaches the tracker through an MCP server the tracker starts for each 
 There is no tool to delete. Each write carries a mutation id, so a call the agent repeats after a lost answer is saved once.
 
 The MCP server speaks the stateless MCP revision 2026-07-28 and the handshake revisions 2025-11-25 and 2025-06-18.
+
+## Using an external launcher
+
+If you run agents in containers or virtual machines, you can require a launcher for checks, sign-in and runs. Leave all three settings unset for ordinary local use. Set them in the server's environment together and restart the server. An incomplete configuration stops startup.
+
+| Variable | What to set |
+|---|---|
+| `STARTUP_TRACKER_AGENT_LAUNCHER` | Absolute path to a trusted executable that starts your isolated agent and passes ACP over standard input and output. |
+| `STARTUP_TRACKER_AGENT_WORK_DIR` | Absolute path to a pre-created directory outside the data folder. Give the tracker sole control of entries in it. On Unix a setgid parent can share each new folder with the runner's group. |
+| `STARTUP_TRACKER_AGENT_TOOLS_URL` | HTTP origin as seen by the agent, including an explicit port, for example `http://127.0.0.1:8081`. Omit the trailing slash. The tracker listens on host loopback on that port. Use a private, trusted route to it. |
+
+In **Settings > AI agents**, add a custom command with the exact launcher path. Supply the agent name as an argument if your launcher expects one. Other commands, including package launchers, are refused. Per-agent environment overrides do not reach the host launcher. Keep the launcher and its configuration outside folders the agent can change. Have it accept only specific argument lists and reject everything else.
+
+Mount only the current working folder at the same path inside the sandbox. Make Node and `bin/tracker-mcp.js` available at their server paths, along with `lib/agents/jsonrpc.js` and `lib/agents/tool-definitions.js`. Keep the data folder private. The tracker removes the temporary folder when the session closes. A crash may leave folders behind. Remove abandoned ones with the service stopped.
+
+Allow the agent to reach the tools port only. Keep the main web port blocked. The separate listener accepts only tool calls authenticated by an active run token for the matching startup. Check that the home page is unreachable from the agent and use a test startup to verify a write and **Undo this run**.

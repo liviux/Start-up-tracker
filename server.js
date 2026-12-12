@@ -28,6 +28,7 @@ const companyTemplates = require("./lib/company/templates");
 const agentHarnesses = require("./lib/agents/harnesses");
 const setupState = require("./lib/setup");
 const demo = require("./lib/demo");
+const { sandbox } = require("./lib/agents/sandbox");
 const { RunManager } = require("./lib/agents/runs");
 const { createAgentRoutes } = require("./lib/agents/routes");
 const CompanyModel = require("./public/js/company-model.js");
@@ -118,7 +119,7 @@ backups = createBackupService({
 const agentRuns = new RunManager({
   store,
   paths,
-  baseUrl: () => `http://127.0.0.1:${server.address()?.port || requestedPort}`,
+  baseUrl: () => sandbox?.url.origin || `http://127.0.0.1:${server.address()?.port || requestedPort}`,
   extraSecrets: () => [apiToken],
   clientVersion: APP_VERSION,
   mcpScript: path.join(rootDir, "bin", "tracker-mcp.js"),
@@ -142,6 +143,25 @@ const agentRoutes = createAgentRoutes({
 
 const staticHandler = createStaticHandler({ publicDir, contentDir, sendBody, sendNotModified });
 const mediaHandler = createMediaHandler({ mediaDir });
+
+// This listener never dispatches into the UI, general API or browser write checks.
+const tools = sandbox && http.createServer(async (req, res) => {
+  try {
+    const route = req.url.match(/^\/api\/s\/([^/?#]+)(\/agent-tools\/[a-z_]+)$/);
+    if (req.method !== "POST" || !route || req.headers.host !== sandbox.url.host) {
+      throw new security.HttpError(404, "Not found", "notFound");
+    }
+    const token = agentTokens.findToken(store, security.bearerToken(req));
+    if (token?.scope !== "run") throw new security.HttpError(403, "Run token required", "runTokenOnly");
+    agentTokens.assertAllowedWrite(token, { method: req.method, pathname: req.url });
+    req.agentToken = token;
+    if (!findOpenStartup(token.startupId) || !await agentRoutes.handleStartup(req, res, new URL(req.url, sandbox.url), token.startupId, route[2])) {
+      throw new security.HttpError(404, "Not found", "notFound");
+    }
+  } catch (error) {
+    sendJson(res, { ok: false, error: "Agent tool request refused." }, error.statusCode || 500);
+  }
+});
 
 const server = http.createServer(async (req, res) => {
   const rawPath = String(req.url || "/").split("?")[0];
@@ -1178,7 +1198,14 @@ server.on("error", (error) => {
   throw error;
 });
 
-server.listen(requestedPort, "127.0.0.1", () => {
+if (tools) tools.listen(Number(sandbox.url.port), "127.0.0.1", startServer);
+else startServer();
+
+function startServer() {
+  server.listen(requestedPort, "127.0.0.1", onListening);
+}
+
+function onListening() {
   const address = server.address();
   const url = `http://127.0.0.1:${address.port}/`;
   console.log(`Startup Tracker: ${url}`);
@@ -1196,7 +1223,7 @@ server.listen(requestedPort, "127.0.0.1", () => {
   purgeRecycleBin();
   setInterval(runMaintenance, BACKUP_CHECK_MS).unref();
   setInterval(purgeRecycleBin, RECYCLE_PURGE_MS).unref();
-});
+}
 
 function readRequestedPort() {
   const flag = readFlag(cliArgs, "--port");
@@ -1833,6 +1860,7 @@ function openBrowser(url) {
 
 function shutdown() {
   // Agents stop with the tracker, and their runs read "interrupted".
+  tools?.close();
   agentRoutes.closeStreams();
   const agentsStopped = Promise.race([agentRuns.shutdown(), new Promise((resolve) => setTimeout(resolve, 3000))]);
   agentsStopped.catch(() => {}).finally(() => server.close(() => {
