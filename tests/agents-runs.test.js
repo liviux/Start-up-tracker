@@ -536,6 +536,10 @@ test("an isolated run writes through its own tools port and cleans up its work",
     const dirs = fs.readdirSync(work);
     assert.equal(dirs.length, 1);
     assert.deepEqual(fs.readdirSync(path.join(work, dirs[0])), ["AGENTS.md"]);
+    // Close the follow-up session explicitly. On Windows, stopping the server bypasses its shutdown handler.
+    assert.equal((await sendJson(`${url}api/agent-runs/${runId}/cancel`, "POST", {})).status, 200);
+    const closed = await waitFor(url, runId, (body) => finished(body) && fs.readdirSync(work).length === 0);
+    assert.equal(closed.run.status, "done");
     const changed = await sendJson(`${url}api/agents/harnesses/${harness.id}`, "PATCH", { command: "other", confirmed: true });
     assert.equal(changed.status, 200);
     assert.match((await check()).check.message, /configured agent launcher/);
