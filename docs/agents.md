@@ -142,7 +142,7 @@ If you run agents in containers or virtual machines, you can require a launcher 
 |---|---|
 | `STARTUP_TRACKER_AGENT_LAUNCHER` | Absolute path to a trusted executable that starts your isolated agent and passes ACP over standard input and output. |
 | `STARTUP_TRACKER_AGENT_WORK_DIR` | Absolute path to a pre-created directory outside the data folder. Give the tracker sole control of entries in it. On Unix a setgid parent can share each new folder with the runner's group. |
-| `STARTUP_TRACKER_AGENT_TOOLS_URL` | HTTP origin as seen by the agent, including an explicit port, for example `http://127.0.0.1:8081`. Omit the trailing slash. The tracker listens on host loopback on that port. Use a private, trusted route to it. |
+| `STARTUP_TRACKER_AGENT_TOOLS_URL` | HTTP origin as seen by the agent, including an explicit port. Omit the trailing slash. The tracker listens on that port on the host's loopback, which is not the agent's own `127.0.0.1` in a container or virtual machine: use an address your launcher maps to the host's loopback, for example `http://169.254.1.3:8081` with Podman's `pasta` network and `--map-host-loopback 169.254.1.3`. Use a private, trusted route to it. |
 
 In **Settings > AI agents**, add a custom command with the exact launcher path. Supply the agent name as an argument if your launcher expects one. Other commands, including package launchers, are refused. Per-agent environment overrides do not reach the host launcher. Keep the launcher and its configuration outside folders the agent can change. Have it accept only specific argument lists and reject everything else.
 
