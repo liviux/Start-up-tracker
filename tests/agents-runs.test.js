@@ -509,6 +509,7 @@ test("an isolated run writes through its own tools port and cleans up its work",
   const tools = `http://127.0.0.1:${listener.address().port}`;
   await new Promise((resolve) => listener.close(resolve));
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "st-work-"));
+  if (process.platform === "linux") fs.chmodSync(work, 0o2770);
   const server = await startServer({ env: {
     STARTUP_TRACKER_AGENT_LAUNCHER: process.execPath,
     STARTUP_TRACKER_AGENT_WORK_DIR: work,
@@ -536,6 +537,9 @@ test("an isolated run writes through its own tools port and cleans up its work",
     const dirs = fs.readdirSync(work);
     assert.equal(dirs.length, 1);
     assert.deepEqual(fs.readdirSync(path.join(work, dirs[0])), ["AGENTS.md"]);
+    if (process.platform === "linux") {
+      assert.ok(fs.statSync(path.join(work, dirs[0])).mode & 0o2000, "the run folder keeps the setgid bit, so the runner's group reads AGENTS.md");
+    }
     // Close the follow-up session explicitly. On Windows, stopping the server bypasses its shutdown handler.
     assert.equal((await sendJson(`${url}api/agent-runs/${runId}/cancel`, "POST", {})).status, 200);
     const closed = await waitFor(url, runId, (body) => finished(body) && fs.readdirSync(work).length === 0);
