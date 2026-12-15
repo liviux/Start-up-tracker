@@ -310,6 +310,22 @@ test("app dialog answers on backdrop or button clicks and treats alert escape as
   assert.equal(await alertResult, undefined);
 });
 
+test("app dialog opens inside the modal dialog that asked, so it is not hidden behind it", async () => {
+  const browser = loadDialog();
+  const modal = browser.document.createElement("dialog");
+  modal.open = true;
+  const button = browser.document.createElement("button");
+  modal.append(button);
+  browser.document.body.append(modal);
+  button.focus();
+  const answer = browser.dialog.confirm("Replace everything?");
+  await waitFor(() => browser.document.querySelector(".modal-overlay"));
+  const overlay = browser.document.querySelector(".modal-overlay");
+  assert.equal(overlay.parentElement, modal);
+  await overlay.dispatch("click", { target: overlay.querySelector("[data-dialog-answer=yes]") });
+  assert.equal(await answer, true);
+});
+
 test("live theme bar previews and saves choices in order, supports keys and restores the Settings focus", async () => {
   const saves = [];
   const deferred = [];

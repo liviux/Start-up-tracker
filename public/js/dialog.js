@@ -37,7 +37,10 @@
     // Visible from the start (it still fades in): a visibility transition
     // would keep the button below from taking the focus.
     overlay.style.visibility = "visible";
-    doc.body.append(overlay);
+    // A modal <dialog> (Settings, the setup) makes the rest of the page inert
+    // and sits above it, so the overlay goes inside the dialog that asked.
+    const modal = previous?.closest?.("dialog");
+    (modal?.open ? modal : doc.body).append(overlay);
     void overlay.offsetHeight;
     overlay.classList.add("open");
     // The safe answer has the focus, so Enter never deletes by accident.

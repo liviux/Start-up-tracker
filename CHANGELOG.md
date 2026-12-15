@@ -2,6 +2,11 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.5.1] - 2026-12-15
+
+### Fixed
+- Confirmation questions asked from Settings or the first-run setup now show and can be answered, so importing a backup there works again.
+
 ## [1.5.0] - 2026-12-14
 
 ### Added
