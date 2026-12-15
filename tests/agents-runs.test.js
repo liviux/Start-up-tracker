@@ -492,3 +492,66 @@ test("a run with no update for the idle time is flagged idle, and the timeout st
     await cleanup();
   }
 });
+
+test("external launchers require a complete local configuration", () => {
+  const { configuration } = require("../lib/agents/sandbox");
+  assert.equal(configuration({}), null);
+  const settings = { STARTUP_TRACKER_AGENT_LAUNCHER: process.execPath, STARTUP_TRACKER_AGENT_WORK_DIR: os.tmpdir() };
+  assert.throws(() => configuration(settings), /requires/);
+  for (const url of ["https://example.com:8080", "http://example.com:8080/path", "http://example.com", "http://user@example.com:8000"]) {
+    assert.throws(() => configuration({ ...settings, STARTUP_TRACKER_AGENT_TOOLS_URL: url }), /origin/);
+  }
+});
+
+test("an isolated run writes through its own tools port and cleans up its work", async () => {
+  const listener = require("node:net").createServer();
+  await new Promise((resolve) => listener.listen(0, "127.0.0.1", resolve));
+  const tools = `http://127.0.0.1:${listener.address().port}`;
+  await new Promise((resolve) => listener.close(resolve));
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "st-work-"));
+  if (process.platform === "linux") fs.chmodSync(work, 0o2770);
+  const server = await startServer({ env: {
+    STARTUP_TRACKER_AGENT_LAUNCHER: process.execPath,
+    STARTUP_TRACKER_AGENT_WORK_DIR: work,
+    STARTUP_TRACKER_AGENT_TOOLS_URL: tools,
+  } });
+  try {
+    const { url } = server;
+    const startup = await createStartup(url, "Example");
+    const api = `${tools}/api/s/${startup.id}`;
+    for (const route of ["/", "/api/startups", "/api/agents", "/media/file", `/api/s/${startup.id}/state`]) {
+      assert.equal((await fetch(tools + route)).status, 404);
+    }
+    const route = `${api}/agent-tools/create_target`;
+    assert.equal((await fetch(route)).status, 404);
+    assert.equal((await fetch(route, { method: "POST" })).status, 403);
+    assert.equal((await fetch(route, { method: "POST", headers: { Authorization: `Bearer ${server.token}` } })).status, 403);
+    const harness = await addFakeAgent(url, { env: { FAKE_ACP_MODE: "incompatible" } });
+    const check = () => sendJson(`${url}api/agents/harnesses/${harness.id}/check`, "POST", {}).then(json);
+    assert.equal((await check()).check.state, "ready", "settings cannot inject launcher variables");
+    assert.deepEqual(fs.readdirSync(work), []);
+    const runId = await startRun(url, startup.id, harness.id, "USE_TOOLS");
+    const done = await waitFor(url, runId, finishedTurn);
+    assert.equal(done.run.status, "done", done.run.error);
+    assert.equal(done.run.changes.length, 1, agentText(await eventsOf(url, runId)));
+    const dirs = fs.readdirSync(work);
+    assert.equal(dirs.length, 1);
+    assert.deepEqual(fs.readdirSync(path.join(work, dirs[0])), ["AGENTS.md"]);
+    if (process.platform === "linux") {
+      assert.ok(fs.statSync(path.join(work, dirs[0])).mode & 0o2000, "the run folder keeps the setgid bit, so the runner's group reads AGENTS.md");
+    }
+    // Close the follow-up session explicitly. On Windows, stopping the server bypasses its shutdown handler.
+    assert.equal((await sendJson(`${url}api/agent-runs/${runId}/cancel`, "POST", {})).status, 200);
+    const closed = await waitFor(url, runId, (body) => finished(body) && fs.readdirSync(work).length === 0);
+    assert.equal(closed.run.status, "done");
+    const changed = await sendJson(`${url}api/agents/harnesses/${harness.id}`, "PATCH", { command: "other", confirmed: true });
+    assert.equal(changed.status, 200);
+    assert.match((await check()).check.message, /configured agent launcher/);
+    const denied = await startRun(url, startup.id, harness.id, "USE_TOOLS");
+    assert.match((await waitFor(url, denied, finished)).run.error, /configured agent launcher/);
+  } finally {
+    await server.stop();
+    assert.deepEqual(fs.readdirSync(work), []);
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});

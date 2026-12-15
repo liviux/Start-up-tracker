@@ -2,6 +2,11 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] - 2026-12-14
+
+### Added
+- An optional external launcher for AI agents, for installs that run them in containers or virtual machines. With it, each run gets a folder of its own, and agents save through a separate listener that accepts only their tool calls. Installs that leave it unset work as before (docs/agents.md, "Using an external launcher").
+
 ## [1.4.1] - 2026-12-02
 
 ### Changed

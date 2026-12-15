@@ -1,6 +1,6 @@
 # AI agents and safety
 
-An AI agent run from the tracker is a program on your computer with your user account's rights. It can read and change files and run commands, as far as its own tools and the permission policy let it. The tracker adds tools to save targets, but it does not add a sandbox. This page explains what that means and how to choose a policy. The setup itself is in [AI agents](agents.md).
+By default, an AI agent run from the tracker is a program on your computer with your user account's rights. It can read and change files and run commands, as far as its own tools and the permission policy let it. The tracker adds tools to save targets, but it does not add a sandbox. This page explains what that means and how to choose a policy. The setup itself is in [AI agents](agents.md).
 
 ## What "Allow everything" means
 
@@ -33,3 +33,7 @@ For prompts that read many unknown pages, or for agents you do not know well, ru
 - Sensitive Company values are never given to agents.
 - The agent gets a clean environment: your `PATH`, home and temp folders, locale and proxy settings, plus the variables you set for it, and never the tracker's own variables.
 - Runs stop after 60 minutes by default, and you can cancel any run.
+
+## External launchers
+
+Operators can [require an external launcher](agents.md#using-an-external-launcher). The launcher controls isolation. It must restrict the arguments, files, credentials and network routes available to the agent. The separate tools port still allows a live agent to read and update records for its startup. Keep both ports private.
