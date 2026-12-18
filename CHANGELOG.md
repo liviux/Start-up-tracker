@@ -2,6 +2,11 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.5.3] - 2026-12-18
+
+### Changed
+- Extra > AI: a subscription's cost can always be in RON, USD or EUR, and the monthly total shows EUR as a third currency by default. Saved settings gain EUR once; remove it at the end of the page if you don't want it.
+
 ## [1.5.2] - 2026-12-18
 
 ### Changed

@@ -552,7 +552,7 @@
     // The AI page's currencies and the rate between them (shared, fetched
     // once a day when two are chosen).
     aiSettings: {
-      currencies: ["RON", "USD"],
+      currencies: ["RON", "USD", "EUR"],
       rateFrom: "USD",
       rateTo: "RON",
       rate: 4.55,
@@ -5541,7 +5541,7 @@
 
   function aiAccountCurrencyOptions(account) {
     const current = aiAccountCurrency(account);
-    const codes = [...new Set([...state.aiSettings.currencies, current].map(aiCurrencyCode).filter(Boolean))];
+    const codes = [...new Set([...AI_BASE_CURRENCIES, ...state.aiSettings.currencies, current].map(aiCurrencyCode).filter(Boolean))];
     return codes.map((code) => `<option value="${code}"${code === current ? " selected" : ""}>${escapeHtml(`${code} — ${aiCurrencyName(code)}`)}</option>`).join("");
   }
 
@@ -5559,6 +5559,8 @@
   }
 
   const AI_CURRENCY_CODE = /^[A-Z]{3}$/;
+  // Offered for every subscription's cost, and the totals' starting currencies.
+  const AI_BASE_CURRENCIES = Object.freeze(["RON", "USD", "EUR"]);
   const AI_CURRENCIES_FALLBACK = Object.freeze([
     "AED", "AUD", "BGN", "BRL", "CAD", "CHF", "CNY", "CZK", "DKK", "EUR",
     "GBP", "HKD", "HUF", "ILS", "INR", "JPY", "KRW", "MDL", "MXN", "NOK",
@@ -5574,7 +5576,10 @@
     const saved = Array.isArray(value?.currencies)
       ? [...new Set(value.currencies.map(aiCurrencyCode).filter(Boolean))].slice(0, 3)
       : [];
-    const currencies = saved.length ? saved : ["RON", "USD"];
+    const currencies = saved.length ? saved : [...AI_BASE_CURRENCIES];
+    const third = value?.thirdRate && typeof value.thirdRate === "object" ? value.thirdRate : null;
+    // Settings from before the third currency (no thirdRate yet) gain EUR once.
+    if (!third && currencies.length === 2 && !currencies.includes("EUR")) currencies.push("EUR");
     const legacyRate = Number(value?.usdToRon);
     const rate = Number(value?.rate);
     const rateFrom = aiCurrencyCode(value?.rateFrom);
@@ -5584,13 +5589,12 @@
       ? rate
       : !hasPair && Number.isFinite(legacyRate) && legacyRate > 0
         ? legacyRate
-        : !hasPair && !value && currencies.length === 2 && currencies[0] === "RON" && currencies[1] === "USD"
+        : !hasPair && !value && currencies[0] === "RON" && currencies[1] === "USD"
           ? DEFAULT_USD_TO_RON
           : 0;
     const legacyPair = !hasPair && Number.isFinite(legacyRate) && legacyRate > 0;
     const pairFrom = hasPair ? rateFrom : legacyPair ? "USD" : currencies.length >= 2 ? currencies[0] : "USD";
     const pairTo = hasPair ? rateTo : legacyPair ? "RON" : currencies.length >= 2 ? currencies[1] : "RON";
-    const third = value?.thirdRate && typeof value.thirdRate === "object" ? value.thirdRate : null;
     const thirdFrom = aiCurrencyCode(third?.rateFrom) || currencies[0];
     const thirdTo = aiCurrencyCode(third?.rateTo) || currencies[2] || "";
     return {

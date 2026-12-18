@@ -38,6 +38,8 @@ test("the main app creates, searches and edits a target in Chromium and contribu
     // contacts an external exchange-rate service.
     "USD:RON": { from: "USD", to: "RON", rate: 5, date: fetchedAt.slice(0, 10), source: "Frankfurter", sourceUrl: "https://frankfurter.dev/", fetchedAt },
     "RON:USD": { from: "RON", to: "USD", rate: 0.2, date: fetchedAt.slice(0, 10), source: "Frankfurter", sourceUrl: "https://frankfurter.dev/", fetchedAt },
+    "RON:EUR": { from: "RON", to: "EUR", rate: 0.2, date: fetchedAt.slice(0, 10), source: "Frankfurter", sourceUrl: "https://frankfurter.dev/", fetchedAt },
+    "USD:EUR": { from: "USD", to: "EUR", rate: 0.9, date: fetchedAt.slice(0, 10), source: "Frankfurter", sourceUrl: "https://frankfurter.dev/", fetchedAt },
   }));
   const settingsResponse = await sendJson(`${server.url}api/settings`, "PATCH", { settings: { network: false } });
   assert.equal(settingsResponse.status, 200, "disable exchange-rate networking in the isolated test home");
@@ -396,8 +398,15 @@ test("the main app creates, searches and edits a target in Chromium and contribu
   })()`);
   assert.equal(await waitFor(() => evaluate(page, `document.querySelector('#aiRate [data-ai-currency="0"]')?.value === ${JSON.stringify(currenciesBeforeReverse[1])} && document.querySelector('#aiRate [data-ai-rate]')?.value !== ""`)), true, "choosing the second currency as primary reverses the pair and reloads its cached rate");
   const reversedCurrencies = await evaluate(page, `Array.from(document.querySelectorAll('#aiRate [data-ai-currency]')).map((select) => select.value)`);
-  // The third selector stays empty; only the first two swap.
-  assert.deepEqual(reversedCurrencies, [currenciesBeforeReverse[1], currenciesBeforeReverse[0], ""], "the selectors show the reversed currency order");
+  // EUR, the third currency, stays in place; only the first two swap.
+  assert.deepEqual(reversedCurrencies, [currenciesBeforeReverse[1], currenciesBeforeReverse[0], "EUR"], "the selectors show the reversed currency order");
+
+  await evaluate(page, `(() => {
+    const third = document.querySelector('#aiRate [data-ai-currency="2"]');
+    third.value = "";
+    third.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+  assert.equal(await waitFor(() => evaluate(page, `document.querySelectorAll('#aiRate [data-ai-rate]').length === 1`)), true, "removing the third currency leaves one exchange rate");
 
   await evaluate(page, `(() => {
     const secondary = document.querySelector('#aiRate [data-ai-currency="1"]');
@@ -428,6 +437,12 @@ test("the main app creates, searches and edits a target in Chromium and contribu
     const account = state.state.aiAccounts?.find((entry) => entry.id === aiAccountId);
     return account?.kind === "subscription" && account.name && account.cost === "";
   }, 20_000, 100), true, "the new subscription is created before its fields are edited");
+  // The totals are in two currencies here, yet a subscription can still cost EUR.
+  assert.deepEqual(
+    await evaluate(page, `Array.from(document.querySelectorAll('#aiGroups [data-ai-id="${aiAccountId}"] [data-ai-field="costCurrency"] option')).map((option) => option.value).sort()`),
+    ["EUR", "RON", "USD"],
+    "a subscription's cost can always be in RON, USD or EUR",
+  );
   await evaluate(page, `(() => {
     const card = document.querySelector('#aiGroups [data-ai-id="${aiAccountId}"]');
     const name = card.querySelector('[data-ai-field="name"]');

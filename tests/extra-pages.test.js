@@ -50,7 +50,7 @@ test("Add on the AI page creates an entry, opens it and saves it with the shared
   // The totals use one to three chosen currencies, and each subscription has
   // its own currency.
   const settings = source.match(/function normalizeAiSettings\(value\) \{[\s\S]*?\n  \}/)?.[0] || "";
-  assert.match(settings, /currencies = saved\.length \? saved : \["RON", "USD"\]/);
+  assert.match(settings, /currencies = saved\.length \? saved : \[\.\.\.AI_BASE_CURRENCIES\]/);
   assert.match(source, /costCurrency: aiCurrencyCode\(account\.costCurrency\) \|\| inferAiCurrency\(account\.cost\)/);
   const totals = source.match(/function calculateSubscriptionTotals\(accounts\) \{[\s\S]*?\n  \}/)?.[0] || "";
   assert.match(totals, /const currencies = state\.aiSettings\.currencies/);
@@ -99,6 +99,7 @@ test("the AI totals take a third currency, converting between the others through
   const pick = (pattern) => source.match(pattern)?.[0] || assert.fail(`missing ${pattern}`);
   const code = [
     pick(/const AI_CURRENCY_CODE = [^\n]*/),
+    pick(/const AI_BASE_CURRENCIES = [^\n]*/),
     pick(/const DEFAULT_USD_TO_RON = [^\n]*/),
     pick(/const AI_RATE_INDEXES = [^\n]*/),
     pick(/function aiCurrencyCode\(value\) \{[\s\S]*?\n  \}/),
@@ -109,10 +110,19 @@ test("the AI totals take a third currency, converting between the others through
   const sandbox = { state: {} };
   vm.runInNewContext(`${code}\nthis.normalize = normalizeAiSettings; this.convert = aiConversionRate;`, sandbox);
 
-  // Settings saved before the third currency existed read the same.
+  // Settings saved before the third currency existed keep their rate and
+  // gain EUR, whose rate is fetched.
   const old = { currencies: ["RON", "USD"], rateFrom: "USD", rateTo: "RON", rate: 5, rateSource: "manual", rateUpdatedAt: "2026-01-02T00:00:00.000Z", rateDate: "" };
   const read = JSON.parse(JSON.stringify(sandbox.normalize(old)));
-  assert.deepEqual(read, old);
+  assert.deepEqual(read, {
+    ...old,
+    currencies: ["RON", "USD", "EUR"],
+    thirdRate: { rateFrom: "RON", rateTo: "EUR", rate: 0, rateUpdatedAt: "", rateSource: "auto", rateDate: "" },
+  });
+  // Once a third currency was chosen or removed, the choice stays.
+  const removed = { ...old, thirdRate: read.thirdRate };
+  assert.deepEqual([...sandbox.normalize(removed).currencies], ["RON", "USD"]);
+  assert.deepEqual([...sandbox.normalize(undefined).currencies], ["RON", "USD", "EUR"]);
 
   sandbox.state.aiSettings = sandbox.normalize({
     ...old,

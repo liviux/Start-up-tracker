@@ -16,7 +16,7 @@ Shared data is saved a moment after you change it. If another tab or startup cha
 
 Keep the AI subscriptions and API accounts you pay for, the models you prefer, and links to their dashboards. **Add subscription or API** creates an entry and opens it; change its type in the form. The page starts empty.
 
-The monthly total adds up the subscriptions that are not struck through and shows it in up to three currencies you choose at the end of the page. Each subscription has its own cost currency. Each currency after the first has its own rate from the first, fetched once a day from [Frankfurter](https://frankfurter.dev/), a free service that needs no key, and the date of the rate is shown beside it. Between the second and third currency the page converts through the first. Edit a rate yourself and it stays as typed until you press **Refresh**. A currency you remove keeps its last rate, so subscriptions in it still count in the total.
+The monthly total adds up the subscriptions that are not struck through and shows it in up to three currencies you choose at the end of the page, RON, USD and EUR to start with. Each subscription has its own cost currency: RON, USD, EUR or one of the currencies chosen for the total. Each currency after the first has its own rate from the first, fetched once a day from [Frankfurter](https://frankfurter.dev/), a free service that needs no key, and the date of the rate is shown beside it. Between the second and third currency the page converts through the first. Edit a rate yourself and it stays as typed until you press **Refresh**. A currency you remove keeps its last rate, so subscriptions in it still count in the total.
 
 "Current flow" is the order in which you use your tools, as before.
 
