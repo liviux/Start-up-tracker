@@ -7660,6 +7660,8 @@
     const code = aiCurrencyCode(value);
     let settings = state.aiSettings;
     const currencies = [...settings.currencies];
+    // What each slot held before, moved along with its rate.
+    const previous = [...settings.currencies];
     if (index === 0) {
       if (!code) return;
       const other = currencies.indexOf(code);
@@ -7669,6 +7671,7 @@
       if (!code) {
         if (index >= currencies.length) return;
         currencies.splice(index, 1);
+        previous.splice(index, 1);
         // The third currency moves up to second place, and its rate with it.
         if (index === 1 && currencies.length === 2) settings = withAiRate(withAiRate(settings, 1, aiRateFields(settings, 2)), 2, aiRateFields(settings, 1));
       } else {
@@ -7681,8 +7684,10 @@
     settings = { ...settings, currencies };
     for (let other = 1; other < currencies.length; other += 1) {
       const pair = aiRatePair(settings, other);
-      // A rate saved the other way round (1 USD = x RON for RON first) still fits.
-      if (pair && [pair.from, pair.to].sort().join() === [currencies[0], currencies[other]].sort().join()) continue;
+      // An untouched currency keeps its rate, also one saved the other way
+      // round (1 USD = x RON with RON first).
+      const unchanged = currencies[0] === previous[0] && currencies[other] === previous[other];
+      if (unchanged && pair && [pair.from, pair.to].sort().join() === [currencies[0], currencies[other]].sort().join()) continue;
       settings = withAiRate(settings, other, {
         rateFrom: currencies[0],
         rateTo: currencies[other],
