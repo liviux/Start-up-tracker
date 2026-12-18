@@ -2076,6 +2076,7 @@
       "currenciesLabel": "Totals in",
       "currencyPrimary": "Currency",
       "currencySecond": "Second currency (optional)",
+      "currencyThird": "Third currency (optional)",
       "currencyNone": "No second currency",
       "currenciesSaved": "Currencies saved",
       "rateLabel": "Exchange rate for the totals",

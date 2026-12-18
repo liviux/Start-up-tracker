@@ -5472,28 +5472,57 @@
     }
   }
 
-  function aiCurrencyOptionsHtml(selected, { allowEmpty = false, emptyLabel = "", disabledCode = "", extra = [] } = {}) {
+  function aiCurrencyOptionsHtml(selected, { allowEmpty = false, emptyLabel = "", disabledCodes = [], extra = [] } = {}) {
     const codes = [...new Set([...extra, ...aiCurrencyCodes(), selected].map(aiCurrencyCode).filter(Boolean))].sort();
     return [
       allowEmpty ? `<option value=""${selected ? "" : " selected"}>${escapeHtml(emptyLabel)}</option>` : "",
-      ...codes.map((code) => `<option value="${code}"${code === selected ? " selected" : ""}${code === disabledCode && code !== selected ? " disabled" : ""}>${escapeHtml(`${code} — ${aiCurrencyName(code)}`)}</option>`),
+      ...codes.map((code) => `<option value="${code}"${code === selected ? " selected" : ""}${disabledCodes.includes(code) && code !== selected ? " disabled" : ""}>${escapeHtml(`${code} — ${aiCurrencyName(code)}`)}</option>`),
     ].join("");
   }
 
-  function aiRatePair(settings = state.aiSettings) {
-    if (!settings || settings.currencies.length < 2) return null;
-    const from = aiCurrencyCode(settings.rateFrom);
-    const to = aiCurrencyCode(settings.rateTo);
+  // Currency 1's rate lives in the settings' own rate fields (as before a
+  // third currency existed); currency 2's in settings.thirdRate.
+  const AI_RATE_INDEXES = [1, 2];
+
+  function aiRateFields(settings, index) {
+    const source = index === 1 ? settings : settings?.thirdRate;
+    if (!source) return {};
+    const { rateFrom, rateTo, rate, rateDate, rateUpdatedAt, rateSource } = source;
+    return { rateFrom, rateTo, rate, rateDate, rateUpdatedAt, rateSource };
+  }
+
+  function withAiRate(settings, index, fields) {
+    return index === 1
+      ? { ...settings, ...fields }
+      : { ...settings, thirdRate: { ...aiRateFields(settings, 2), ...fields } };
+  }
+
+  function aiRatePair(settings = state.aiSettings, index = 1) {
+    if (!settings || settings.currencies.length <= index) return null;
+    const fields = aiRateFields(settings, index);
+    const from = aiCurrencyCode(fields.rateFrom);
+    const to = aiCurrencyCode(fields.rateTo);
     return from && to && from !== to ? { from, to } : null;
   }
 
+  // Every saved rate counts, also one kept for a currency no longer shown.
+  // Two currencies with no rate between them convert through a third.
   function aiConversionRate(from, to) {
     if (from === to) return 1;
-    const { rateFrom, rateTo, rate } = state.aiSettings;
-    const numeric = Number(rate);
-    if (!Number.isFinite(numeric) || numeric <= 0) return null;
-    if (from === rateFrom && to === rateTo) return numeric;
-    if (from === rateTo && to === rateFrom) return 1 / numeric;
+    const rates = AI_RATE_INDEXES.map((index) => aiRateFields(state.aiSettings, index))
+      .filter((fields) => Number(fields.rate) > 0 && fields.rateFrom && fields.rateTo && fields.rateFrom !== fields.rateTo);
+    const direct = (a, b) => {
+      const found = rates.find((fields) => (fields.rateFrom === a && fields.rateTo === b) || (fields.rateFrom === b && fields.rateTo === a));
+      if (!found) return null;
+      return found.rateFrom === a ? Number(found.rate) : 1 / Number(found.rate);
+    };
+    const rate = direct(from, to);
+    if (rate !== null) return rate;
+    for (const via of new Set(rates.flatMap((fields) => [fields.rateFrom, fields.rateTo]))) {
+      const first = direct(from, via);
+      const second = direct(via, to);
+      if (first !== null && second !== null) return first * second;
+    }
     return null;
   }
 
@@ -5543,7 +5572,7 @@
 
   function normalizeAiSettings(value) {
     const saved = Array.isArray(value?.currencies)
-      ? [...new Set(value.currencies.map(aiCurrencyCode).filter(Boolean))].slice(0, 2)
+      ? [...new Set(value.currencies.map(aiCurrencyCode).filter(Boolean))].slice(0, 3)
       : [];
     const currencies = saved.length ? saved : ["RON", "USD"];
     const legacyRate = Number(value?.usdToRon);
@@ -5559,10 +5588,23 @@
           ? DEFAULT_USD_TO_RON
           : 0;
     const legacyPair = !hasPair && Number.isFinite(legacyRate) && legacyRate > 0;
-    const pairFrom = hasPair ? rateFrom : legacyPair ? "USD" : currencies.length === 2 ? currencies[0] : "USD";
-    const pairTo = hasPair ? rateTo : legacyPair ? "RON" : currencies.length === 2 ? currencies[1] : "RON";
+    const pairFrom = hasPair ? rateFrom : legacyPair ? "USD" : currencies.length >= 2 ? currencies[0] : "USD";
+    const pairTo = hasPair ? rateTo : legacyPair ? "RON" : currencies.length >= 2 ? currencies[1] : "RON";
+    const third = value?.thirdRate && typeof value.thirdRate === "object" ? value.thirdRate : null;
+    const thirdFrom = aiCurrencyCode(third?.rateFrom) || currencies[0];
+    const thirdTo = aiCurrencyCode(third?.rateTo) || currencies[2] || "";
     return {
       currencies,
+      ...(third || currencies.length === 3 ? {
+        thirdRate: {
+          rateFrom: thirdFrom,
+          rateTo: thirdTo,
+          rate: Number(third?.rate) > 0 ? Number(third.rate) : 0,
+          rateUpdatedAt: typeof third?.rateUpdatedAt === "string" ? third.rateUpdatedAt : "",
+          rateSource: third?.rateSource === "manual" ? "manual" : "auto",
+          rateDate: typeof third?.rateDate === "string" ? third.rateDate : "",
+        },
+      } : {}),
       rateFrom: pairFrom,
       rateTo: pairTo,
       rate: effectiveRate,
@@ -6186,7 +6228,7 @@
         updateAiCurrency(Number(currency.dataset.aiCurrency), currency.value);
         return;
       }
-      if (event.target.matches("[data-ai-rate]")) updateAiRate(event.target.value);
+      if (event.target.matches("[data-ai-rate]")) updateAiRate(Number(event.target.dataset.aiRate), event.target.value);
     });
     elements.aiRate?.addEventListener("click", (event) => {
       if (event.target.closest("[data-ai-rate-refresh]")) refreshAiRate();
@@ -7462,47 +7504,68 @@
       .join("");
   }
 
-  // The exchange rate between the two chosen currencies. Frankfurter is asked
-  // at most once a day; a rate typed by hand stays until the refresh button is
-  // used.
-  function aiRateIsStale(settings) {
-    if (settings.currencies.length < 2) return false;
-    const pair = aiRatePair(settings);
-    if (!pair || !(Number(settings.rate) > 0)) return true;
-    if (settings.rateSource === "manual") return false;
-    const updated = Date.parse(settings.rateUpdatedAt || "");
+  // The exchange rate from the primary currency to each other chosen one.
+  // Frankfurter is asked at most once a day; a rate typed by hand stays until
+  // the refresh button is used.
+  function aiRateIndexes(settings = state.aiSettings) {
+    return AI_RATE_INDEXES.filter((index) => aiRatePair(settings, index));
+  }
+
+  function aiRateIsStale(settings, index) {
+    if (settings.currencies.length <= index) return false;
+    const fields = aiRateFields(settings, index);
+    if (!aiRatePair(settings, index) || !(Number(fields.rate) > 0)) return true;
+    if (fields.rateSource === "manual") return false;
+    const updated = Date.parse(fields.rateUpdatedAt || "");
     return !Number.isFinite(updated) || Date.now() - updated >= AI_RATE_REFRESH_MS;
   }
 
   async function refreshAiRate({ auto = false } = {}) {
     if (aiRateFetch) return aiRateFetch;
-    const pair = aiRatePair();
-    if (!pair) return true;
+    const indexes = aiRateIndexes().filter((index) => !auto || aiRateIsStale(state.aiSettings, index));
+    if (!indexes.length) return true;
     aiRateFetch = (async () => {
+      let changed = false;
+      let ok = true;
+      aiRateError = "";
       try {
-        const response = await fetch(Api.urls.exchangeRate(pair.from, pair.to, { refresh: !auto }), { cache: "no-store" });
-        const body = await response.json().catch(() => ({}));
-        if (!response.ok || body.ok === false) throw new Error(body.message || body.error || `HTTP ${response.status}`);
-        const rate = Number(body.rate?.rate);
-        if (!Number.isFinite(rate) || rate <= 0) throw new Error(t("extra.ai.rateNoValue"));
-        const current = aiRatePair();
-        if (!current || current.from !== pair.from || current.to !== pair.to) {
-          renderAiRate();
-          return false;
+        for (const index of indexes) {
+          const pair = aiRatePair(state.aiSettings, index);
+          if (!pair) continue;
+          try {
+            const response = await fetch(Api.urls.exchangeRate(pair.from, pair.to, { refresh: !auto }), { cache: "no-store" });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok || body.ok === false) throw new Error(body.message || body.error || `HTTP ${response.status}`);
+            const rate = Number(body.rate?.rate);
+            if (!Number.isFinite(rate) || rate <= 0) throw new Error(t("extra.ai.rateNoValue"));
+            const current = aiRatePair(state.aiSettings, index);
+            if (!current || current.from !== pair.from || current.to !== pair.to) {
+              ok = false;
+              continue;
+            }
+            state.aiSettings = withAiRate(state.aiSettings, index, {
+              rateFrom: pair.from,
+              rateTo: pair.to,
+              rate,
+              rateUpdatedAt: new Date().toISOString(),
+              rateSource: "auto",
+              rateDate: String(body.rate?.date || ""),
+            });
+            changed = true;
+            if (body.rate?.error) {
+              aiRateError = t(body.rate.error === "networkOff" ? "extra.ai.rateNetworkOff" : "extra.ai.rateStale", { error: body.rate.error });
+            }
+          } catch (error) {
+            aiRateError = t("extra.ai.rateFailed", { error: error.message });
+            aiRateRetryAt = Date.now() + AI_RATE_RETRY_MS;
+            ok = false;
+          }
         }
-        state.aiSettings = {
-          ...state.aiSettings,
-          rateFrom: pair.from,
-          rateTo: pair.to,
-          rate,
-          rateUpdatedAt: new Date().toISOString(),
-          rateSource: "auto",
-          rateDate: String(body.rate?.date || ""),
-        };
-        aiRateError = body.rate?.error
-          ? t(body.rate.error === "networkOff" ? "extra.ai.rateNetworkOff" : "extra.ai.rateStale", { error: body.rate.error })
-          : "";
-        aiRateRetryAt = 0;
+        if (ok) aiRateRetryAt = 0;
+        if (!changed) {
+          renderAiRate();
+          return ok;
+        }
         if (auto) {
           // A fetched rate is shared data, saved quietly. A manual refresh may
           // show the usual saved message.
@@ -7512,12 +7575,7 @@
           persist(t("extra.ai.rateSaved"));
         }
         renderAiGroups();
-        return true;
-      } catch (error) {
-        aiRateError = t("extra.ai.rateFailed", { error: error.message });
-        aiRateRetryAt = Date.now() + AI_RATE_RETRY_MS;
-        renderAiRate();
-        return false;
+        return ok;
       } finally {
         aiRateFetch = null;
       }
@@ -7526,108 +7584,119 @@
   }
 
   function maybeRefreshAiRate() {
-    if (aiRateFetch || Date.now() < aiRateRetryAt || !aiRateIsStale(state.aiSettings)) return;
+    if (aiRateFetch || Date.now() < aiRateRetryAt || !AI_RATE_INDEXES.some((index) => aiRateIsStale(state.aiSettings, index))) return;
     refreshAiRate({ auto: true });
   }
 
   function renderAiRate() {
     if (!elements.aiRate) return;
     const settings = state.aiSettings;
-    const pair = aiRatePair(settings);
-    const input = elements.aiRate.querySelector("input");
-    if (input && document.activeElement === input) return;
-    const help = settings.rateSource === "manual"
-      ? t("extra.ai.rateManual", { date: settings.rateUpdatedAt ? formatTimestamp(settings.rateUpdatedAt) : t("extra.ai.rateNever") })
-      : settings.rateUpdatedAt
-        ? t("extra.ai.rateFetched", { date: settings.rateDate ? formatDate(settings.rateDate) : formatTimestamp(settings.rateUpdatedAt), source: "Frankfurter" })
+    if (document.activeElement?.matches?.("[data-ai-rate]") && elements.aiRate.contains(document.activeElement)) return;
+    const help = (fields) => fields.rateSource === "manual"
+      ? t("extra.ai.rateManual", { date: fields.rateUpdatedAt ? formatTimestamp(fields.rateUpdatedAt) : t("extra.ai.rateNever") })
+      : fields.rateUpdatedAt
+        ? t("extra.ai.rateFetched", { date: fields.rateDate ? formatDate(fields.rateDate) : formatTimestamp(fields.rateUpdatedAt), source: "Frankfurter" })
         : t("extra.ai.ratePending");
-    const currencyPicker = (index, selected, allowEmpty) => `
+    const titles = ["extra.ai.currencyPrimary", "extra.ai.currencySecond", "extra.ai.currencyThird"];
+    const currencyPicker = (index) => `
       <label class="ai-currency-field">
-        <span class="label-title">${escapeHtml(t(index === 0 ? "extra.ai.currencyPrimary" : "extra.ai.currencySecond"))}</span>
-        <select data-ai-currency="${index}">${aiCurrencyOptionsHtml(selected, {
-          allowEmpty,
+        <span class="label-title">${escapeHtml(t(titles[index]))}</span>
+        <select data-ai-currency="${index}">${aiCurrencyOptionsHtml(settings.currencies[index] || "", {
+          allowEmpty: index > 0,
           emptyLabel: t("extra.ai.currencyNone"),
-          disabledCode: index === 1 ? settings.currencies[0] : "",
+          disabledCodes: settings.currencies.filter((_, other) => other !== index),
         })}</select>
       </label>`;
+    const rateField = (index) => {
+      const pair = aiRatePair(settings, index);
+      const fields = aiRateFields(settings, index);
+      return `
+        <label class="ai-rate-field">
+          <span class="ai-rate-input"><span aria-hidden="true">1 ${escapeHtml(pair.from)} =</span><input type="number" min="0.0001" step="0.0001" value="${escapeAttribute(fields.rate > 0 ? String(fields.rate) : "")}" data-ai-rate="${index}" aria-describedby="aiRateHint${index}"><span aria-hidden="true">${escapeHtml(pair.to)}</span></span>
+        </label>
+        <span class="settings-hint" id="aiRateHint${index}">${escapeHtml(help(fields))}</span>`;
+    };
+    const indexes = aiRateIndexes(settings);
     elements.aiRate.innerHTML = `
       <div class="ai-rate-heading">
         <span class="ai-rate-title">${escapeHtml(t("extra.ai.currenciesLabel"))}</span>
       </div>
       <div class="ai-currency-row">
-        ${currencyPicker(0, settings.currencies[0], false)}
-        ${currencyPicker(1, settings.currencies[1] || "", true)}
+        ${currencyPicker(0)}
+        ${currencyPicker(1)}
+        ${settings.currencies.length >= 2 ? currencyPicker(2) : ""}
       </div>
-      ${pair ? `
+      ${indexes.length ? `
         <div class="ai-rate-heading ai-rate-heading-rate">
           <span class="ai-rate-title">${escapeHtml(t("extra.ai.rateLabel"))}</span>
           <button type="button" class="secondary-button compact" data-ai-rate-refresh>${escapeHtml(t("extra.ai.rateRefresh"))}</button>
         </div>
-        <label class="ai-rate-field">
-          <span class="ai-rate-input"><span aria-hidden="true">1 ${escapeHtml(pair.from)} =</span><input type="number" min="0.0001" step="0.0001" value="${escapeAttribute(settings.rate > 0 ? String(settings.rate) : "")}" data-ai-rate aria-describedby="aiRateHint"><span aria-hidden="true">${escapeHtml(pair.to)}</span></span>
-        </label>
-        <span class="settings-hint" id="aiRateHint">${escapeHtml(help)}</span>
+        ${indexes.map(rateField).join("")}
         ${aiRateError ? `<span class="settings-hint is-warning" role="status">${escapeHtml(aiRateError)}</span>` : ""}
       ` : `<p class="settings-hint">${escapeHtml(t("extra.ai.rateNotNeeded"))}</p>`}`;
   }
 
-  function updateAiRate(value) {
-    const pair = aiRatePair();
+  function updateAiRate(index, value) {
+    const pair = aiRatePair(state.aiSettings, index);
     const rate = Number(value);
-    if (!pair || !Number.isFinite(rate) || rate <= 0 || rate === state.aiSettings.rate) return;
-    state.aiSettings = {
-      ...state.aiSettings,
+    if (!pair || !Number.isFinite(rate) || rate <= 0 || rate === aiRateFields(state.aiSettings, index).rate) return;
+    state.aiSettings = withAiRate(state.aiSettings, index, {
       rateFrom: pair.from,
       rateTo: pair.to,
       rate,
       rateUpdatedAt: new Date().toISOString(),
       rateSource: "manual",
       rateDate: "",
-    };
+    });
     aiRateError = "";
     persist(t("extra.ai.rateSaved"));
     renderAiGroups();
   }
 
+  // Each currency after the first has a rate from the first. A changed
+  // currency gets its rate fetched again; a removed one keeps its rate, so
+  // subscriptions in it still count.
   function updateAiCurrency(index, value) {
     const code = aiCurrencyCode(value);
-    const currencies = [...state.aiSettings.currencies];
+    let settings = state.aiSettings;
+    const currencies = [...settings.currencies];
     if (index === 0) {
       if (!code) return;
-      if (currencies[1] === code) currencies.reverse();
-      else currencies[0] = code;
-    } else if (index === 1) {
-      if (!code) currencies.splice(1, 1);
-      else if (code !== currencies[0]) {
-        if (currencies.length < 2) currencies.push(code);
-        else currencies[1] = code;
+      const other = currencies.indexOf(code);
+      if (other > 0) currencies[other] = currencies[0];
+      currencies[0] = code;
+    } else if (index === 1 || index === 2) {
+      if (!code) {
+        if (index >= currencies.length) return;
+        currencies.splice(index, 1);
+        // The third currency moves up to second place, and its rate with it.
+        if (index === 1 && currencies.length === 2) settings = withAiRate(withAiRate(settings, 1, aiRateFields(settings, 2)), 2, aiRateFields(settings, 1));
+      } else {
+        if (currencies.includes(code) || index > currencies.length) return;
+        currencies[index] = code;
       }
     } else {
       return;
     }
-    const two = currencies.length === 2;
-    state.aiSettings = { ...state.aiSettings, currencies };
-    if (!two) {
-      // The rate is kept so subscriptions in the other currency still count
-      // in the one currency that is shown.
-      aiRateError = "";
-      persist(t("extra.ai.currenciesSaved"));
-      renderAiGroups();
-      return;
+    settings = { ...settings, currencies };
+    for (let other = 1; other < currencies.length; other += 1) {
+      const pair = aiRatePair(settings, other);
+      // A rate saved the other way round (1 USD = x RON for RON first) still fits.
+      if (pair && [pair.from, pair.to].sort().join() === [currencies[0], currencies[other]].sort().join()) continue;
+      settings = withAiRate(settings, other, {
+        rateFrom: currencies[0],
+        rateTo: currencies[other],
+        rate: 0,
+        rateDate: "",
+        rateUpdatedAt: "",
+        rateSource: "auto",
+      });
     }
-    state.aiSettings = {
-      ...state.aiSettings,
-      rateFrom: currencies[0],
-      rateTo: currencies[1],
-      rate: 0,
-      rateDate: "",
-      rateUpdatedAt: "",
-      rateSource: "auto",
-    };
+    state.aiSettings = settings;
     aiRateError = "";
     persist(t("extra.ai.currenciesSaved"));
     renderAiGroups();
-    refreshAiRate({ auto: true });
+    if (currencies.length > 1) refreshAiRate({ auto: true });
   }
 
   // "Add subscription or API": a new entry, open for editing. Its type can be

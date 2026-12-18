@@ -47,7 +47,7 @@ test("Add on the AI page creates an entry, opens it and saves it with the shared
   assert.match(shared, /aiSettings: state\.aiSettings/);
   // persist() hands shared data to its channel.
   assert.match(source, /async function persist\(message = t\("app\.persist\.saved"\)\) \{\s*markDataChanged\(\);\s*\/\/[^\n]*\n\s*globalChannel\?\.schedule\(\);/);
-  // The totals use one or two chosen currencies, and each subscription has
+  // The totals use one to three chosen currencies, and each subscription has
   // its own currency.
   const settings = source.match(/function normalizeAiSettings\(value\) \{[\s\S]*?\n  \}/)?.[0] || "";
   assert.match(settings, /currencies = saved\.length \? saved : \["RON", "USD"\]/);
@@ -59,14 +59,15 @@ test("Add on the AI page creates an entry, opens it and saves it with the shared
   // Changing a chosen currency resets the rate for the new pair and fetches
   // it again.
   const currency = source.match(/function updateAiCurrency\(index, value\) \{[\s\S]*?\n  \}/)?.[0] || "";
-  assert.match(currency, /currencies\[0\] = code|currencies\.reverse\(\)/);
-  assert.match(currency, /rateFrom: currencies\[0\],\s*rateTo: currencies\[1\],\s*rate: 0/);
+  assert.match(currency, /currencies\[0\] = code/);
+  assert.match(currency, /rateFrom: currencies\[0\],\s*rateTo: currencies\[other\],\s*rate: 0/);
   assert.match(currency, /refreshAiRate\(\{ auto: true \}\)/);
   // A fetched rate is taken for the chosen pair once a day and kept in the
   // shared settings, with the date the service used.
   const refresh = source.match(/async function refreshAiRate\(\{ auto = false \} = \{\}\) \{[\s\S]*?\n  \}/)?.[0] || "";
   assert.match(refresh, /Api\.urls\.exchangeRate\(pair\.from, pair\.to, \{ refresh: !auto \}\)/);
   assert.match(refresh, /rateFrom: pair\.from,\s*rateTo: pair\.to,/);
+  assert.match(refresh, /withAiRate\(state\.aiSettings, index,/);
   assert.match(source, /AI_RATE_REFRESH_MS = 24 \* 60 \* 60 \* 1000/);
 });
 
@@ -91,4 +92,36 @@ test("Extra's Media, Feedback, Campaigns and Tags keep their add form closed unt
   }
   assert.match(source, /function openExtraForm\(page, input\) \{[\s\S]*classList\.add\("is-form-open"\)/);
   assert.match(source, /function closeExtraForm\(page\) \{[\s\S]*classList\.remove\("is-form-open"\)/);
+});
+
+test("the AI totals take a third currency, converting between the others through the first", () => {
+  const vm = require("node:vm");
+  const pick = (pattern) => source.match(pattern)?.[0] || assert.fail(`missing ${pattern}`);
+  const code = [
+    pick(/const AI_CURRENCY_CODE = [^\n]*/),
+    pick(/const DEFAULT_USD_TO_RON = [^\n]*/),
+    pick(/const AI_RATE_INDEXES = [^\n]*/),
+    pick(/function aiCurrencyCode\(value\) \{[\s\S]*?\n  \}/),
+    pick(/function normalizeAiSettings\(value\) \{[\s\S]*?\n  \}/),
+    pick(/function aiRateFields\(settings, index\) \{[\s\S]*?\n  \}/),
+    pick(/function aiConversionRate\(from, to\) \{[\s\S]*?\n  \}/),
+  ].join("\n");
+  const sandbox = { state: {} };
+  vm.runInNewContext(`${code}\nthis.normalize = normalizeAiSettings; this.convert = aiConversionRate;`, sandbox);
+
+  // Settings saved before the third currency existed read the same.
+  const old = { currencies: ["RON", "USD"], rateFrom: "USD", rateTo: "RON", rate: 5, rateSource: "manual", rateUpdatedAt: "2026-01-02T00:00:00.000Z", rateDate: "" };
+  const read = JSON.parse(JSON.stringify(sandbox.normalize(old)));
+  assert.deepEqual(read, old);
+
+  sandbox.state.aiSettings = sandbox.normalize({
+    ...old,
+    currencies: ["RON", "USD", "EUR"],
+    thirdRate: { rateFrom: "RON", rateTo: "EUR", rate: 0.2, rateSource: "auto" },
+  });
+  assert.deepEqual([...sandbox.state.aiSettings.currencies], ["RON", "USD", "EUR"]);
+  assert.equal(sandbox.convert("USD", "RON"), 5);
+  assert.equal(sandbox.convert("EUR", "RON"), 5);
+  assert.equal(sandbox.convert("USD", "EUR"), 1);
+  assert.equal(sandbox.convert("GBP", "RON"), null);
 });
