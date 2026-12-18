@@ -396,7 +396,8 @@ test("the main app creates, searches and edits a target in Chromium and contribu
   })()`);
   assert.equal(await waitFor(() => evaluate(page, `document.querySelector('#aiRate [data-ai-currency="0"]')?.value === ${JSON.stringify(currenciesBeforeReverse[1])} && document.querySelector('#aiRate [data-ai-rate]')?.value !== ""`)), true, "choosing the second currency as primary reverses the pair and reloads its cached rate");
   const reversedCurrencies = await evaluate(page, `Array.from(document.querySelectorAll('#aiRate [data-ai-currency]')).map((select) => select.value)`);
-  assert.deepEqual(reversedCurrencies, currenciesBeforeReverse.slice().reverse(), "the selectors show the reversed currency order");
+  // The third selector stays empty; only the first two swap.
+  assert.deepEqual(reversedCurrencies, [currenciesBeforeReverse[1], currenciesBeforeReverse[0], ""], "the selectors show the reversed currency order");
 
   await evaluate(page, `(() => {
     const secondary = document.querySelector('#aiRate [data-ai-currency="1"]');
