@@ -2,6 +2,14 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.5.4] - 2026-12-21
+
+### Removed
+- Agoragentic is no longer offered when you add an agent. Its makers withdrew it from the ACP registry. A harness you already added stays as it is.
+
+### Changed
+- The built-in agent list is refreshed from the ACP registry: newer versions, and GitLab Duo, Kimi Code, Kiro, Muse Code and OpenCode v2 are added.
+
 ## [1.5.3] - 2026-12-18
 
 ### Changed
